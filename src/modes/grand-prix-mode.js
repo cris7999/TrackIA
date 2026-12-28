@@ -8,7 +8,6 @@ import { GapClock, GrandPrix } from '../sim/grand-prix.js';
 import { Crew } from '../ai/racing/crew.js';
 import { RACER_SIZE } from '../ai/racing/race-driver.js';
 import { ChaseCamera } from '../render/chase-camera.js';
-import { AirLines } from '../render/air-lines.js';
 import { PLAYER_COLOR } from '../render/car-mesh.js';
 import { roughness } from '../render/car-pose.js';
 import { Pack } from '../render/pack.js';
@@ -63,7 +62,6 @@ export class GrandPrixMode {
     this.race.onWall = (a, speed) => { if (a === PLAYER) this.#jolt(speed); };
     this.pack = new Pack(stage.scene, this.race, this.entries);
     this.skids = this.race.cars.map(() => new SkidMarks(stage.scene));
-    this.air = new AirLines(stage.scene);
     stage.setInset(0);
     this.map = new MiniMap(track, 170, 150, { outlined: true });
     $('hud-map').replaceChildren(this.map.element);
@@ -82,8 +80,6 @@ export class GrandPrixMode {
     $('hud').classList.remove('racing');
     this.pack.dispose();
     for (const skids of this.skids) skids.dispose();
-    this.air.dispose();
-    $('hud-tow').classList.remove('on');
   }
 
   restart() {
@@ -177,7 +173,6 @@ export class GrandPrixMode {
     this.pack.draw(this.accumulator / DT, this.paused ? 0 : dt, own.pose);
     this.shake *= Math.exp(-7 * dt);
     this.camera.follow(own.pose, car.forwardSpeed, dt, Math.max(roughness(car), this.shake * 2));
-    this.air.update(own.model.group, this.done ? 0 : car.wake, car.forwardSpeed, this.paused ? 0 : dt);
     this.#updateHud(dt);
   }
 
@@ -247,7 +242,6 @@ export class GrandPrixMode {
     const { race } = this, car = race.cars[PLAYER];
     setText($('hud-speed'), String(Math.round(Math.abs(car.forwardSpeed) * 3.6)));
     this.pack.cars.forEach((c, i) => this.map.move(this.dots[i], c.pose));
-    this.#showTow(car);
     let text = '', small = false;
     if (this.countdown > 0) text = String(Math.ceil(this.countdown));
     else if (race.seconds < 0.8) text = '¡Ya!';
@@ -260,17 +254,6 @@ export class GrandPrixMode {
     message.classList.toggle('small', small);
     if ((this.hudTimer -= dt) <= 0) this.#refreshHud();
     if (this.keysTimer > 0 && (this.keysTimer -= dt) <= 0) $('hud-keys').classList.add('faded');
-  }
-
-  /** Rebufo: cuánto se aprovecha. En curva, si el aire sucio quita agarre, avisa de eso. */
-  #showTow(car) {
-    const tow = $('hud-tow'), on = !this.done && car.wake > (tow.classList.contains('on') ? 0.08 : 0.15);
-    tow.classList.toggle('on', on);
-    if (!on) return;
-    const dirty = car.downforceLoss > 0.05 && Math.abs(car.yawRate) > 0.25;
-    tow.classList.toggle('dirty', dirty);
-    setText($('hud-tow-name'), dirty ? 'Aire sucio' : 'Rebufo');
-    tow.style.setProperty('--tow', `${Math.round(100 * (dirty ? car.downforceLoss / car.vehicle.dirtyAir : car.wake))}%`);
   }
 
   // --- Clasificación final ---

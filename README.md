@@ -202,9 +202,9 @@ con sus pilotos. Los F1 y los turismos nunca se mezclan.
   alcance fuerte reparte la velocidad entre los dos. En los bordes hay muros, así que no se cae nadie.
 - **Peso:** en un choque manda la masa de cada coche.
 - **Rebufo:** hasta 50 m detrás de otro coche y en su línea, el aire frena hasta un 60 % menos. Pegado en una recta
-  larga ganas de 20 a 30 km/h. El indicador **Rebufo**, sobre la velocidad, y unas líneas de aire enseñan cuánto aprovechas.
-- **Aire sucio:** a menos de 18 m de otro F1 pierdes hasta un 25 % de carga aerodinámica. En curva rápida el
-  indicador cambia a **Aire sucio**: separa la línea o deja hueco. A los turismos no les afecta.
+  larga ganas de 20 a 30 km/h. No hay aviso en pantalla: se nota en la velocidad.
+- **Aire sucio:** a menos de 18 m de otro F1 pierdes hasta un 25 % de carga aerodinámica. En curva
+  rápida, separa la línea o deja hueco. A los turismos no les afecta.
 - **Intro** te recoloca en la pista. Durante segundo y medio, y hasta que no tengas a nadie encima, no
   chocas con los demás.
 
