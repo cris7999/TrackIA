@@ -14,7 +14,7 @@ export const RECORD_EVERY = 3;
  * Súbela al cambiar el CÓDIGO de la física o de los circuitos. Los valores de `PHYSICS` y
  * `VEHICLE` ya forman parte de la huella de cada tiempo: al tocarlos no hay que hacer nada.
  */
-export const PHYSICS_VERSION = 3;
+export const PHYSICS_VERSION = 4;
 
 /** Geometría y masas. El render usa las mismas medidas para colocar las ruedas. */
 export const VEHICLE = Object.freeze({
@@ -31,17 +31,19 @@ export const VEHICLE = Object.freeze({
 
 export const PHYSICS = Object.freeze({
   // Motor y frenos (aceleraciones; se multiplican por la masa)
-  maxSpeed: 74, //         m/s a los que el motor deja de empujar
+  maxSpeed: 93, //         m/s a los que el motor deja de empujar; el aire lo frena antes, en unos 69
   engineAccel: 25,
   driveRear: 0.78, //       reparto de tracción: 1 = solo trasera, 0 = solo delantera
   brakeAccel: 38, //       pisado a fondo bloquea por debajo de ~150 km/h; más rápido no llega
   brakeFront: 0.74, //      reparto de frenada: más bajo = la trasera se cruza al frenar
   reverseAccel: 13,
   reverseMaxSpeed: 14,
-  coastDrag: 0.05, //      1/s al soltar el gas
+  rollingDrag: 0.02, //    1/s, resistencia a rodar al soltar el gas
   engineBrake: 0.06, //    1/s de retención en las ruedas motrices al soltar el gas
   gravity: 14, //          exagerada: el coche se siente plantado
   downforce: 0.0016, //    1/m: carga extra por v² (a 60 m/s, +5,8 m/s²)
+  airDrag: 0.0014, //      1/m: resistencia del aire por v² (a 60 m/s, 5 m/s²)
+  aeroFront: 0.42, //      parte de la carga aerodinámica en el eje delantero: menos = trasera más firme en rápidas
   terrainFeel: 0.4, //     cuánto pesan crestas y vaguadas (1 = real; con 1 habría saltos)
 
   // Suspensión, por rueda
@@ -78,6 +80,12 @@ export const PHYSICS = Object.freeze({
   spinAssist: 22, //       fuerza de esa ayuda (0 = ninguna)
   brakeAssist: 0.5, //     ABS suave: fracción del bloqueo que evita (0 = sin ABS, 1 = nunca bloquea)
   tractionAssist: 0.5, //  control de tracción: fracción del patinaje que evita
+
+  // Pianos: banda del borde del asfalto en las curvas
+  kerbWidth: 0.9, //       m
+  kerbRise: 0.04, //       m que se levanta el borde exterior; el arcén baja de nuevo hasta cero
+  kerbBumps: 0.01, //      m de los resaltes: hacen vibrar la suspensión y aligeran la rueda
+  kerbGrip: 0.9, //        multiplicador de agarre, rueda a rueda
 
   // Arcén
   shoulderGrip: 0.6, //    multiplicador de agarre, rueda a rueda

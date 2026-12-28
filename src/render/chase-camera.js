@@ -7,11 +7,16 @@ const VIEWS = [
   { back: -0.35, up: 1.25, look: 12, lookUp: 1.0, damping: 40, lean: 1 },
 ];
 
+const SHAKE = 0.035; // m de vibración con las cuatro ruedas sobre un piano, a fondo
+const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+
 /** Cámara de persecución con retardo en el giro y campo de visión según la velocidad. */
 export class ChaseCamera {
   constructor(stage) {
     this.stage = stage;
     this.view = 0;
+    this.time = 0;
+    this.rumble = 0;
     this.target = new THREE.Vector3();
     this.cut();
   }
@@ -24,7 +29,8 @@ export class ChaseCamera {
     this.cut();
   }
 
-  follow(pose, speed, dt) {
+  /** @param rumble ruedas sobre superficie rugosa, de 0 a 1 */
+  follow(pose, speed, dt, rumble = 0) {
     const v = VIEWS[this.view], camera = this.stage.camera;
     if (this.fresh) {
       this.yaw = pose.heading;
@@ -44,6 +50,12 @@ export class ChaseCamera {
     this.target.set(pose.x + c * v.look, this.height + v.lookUp, -(pose.y + s * v.look));
     camera.lookAt(this.target);
     camera.rotateZ(-this.roll * v.lean); // se inclina con el peralte
+    if (!calm?.matches) {
+      this.time += dt;
+      this.rumble += (rumble * Math.min(speed / 40, 1) - this.rumble) * (1 - Math.exp(-14 * dt));
+      camera.position.y += Math.sin(this.time * 71) * SHAKE * this.rumble;
+      camera.rotateZ(Math.sin(this.time * 53) * 0.12 * SHAKE * this.rumble);
+    }
     this.stage.setFov(this.fov);
     this.stage.focusShadows(pose.x, pose.h, -pose.y);
   }

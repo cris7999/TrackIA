@@ -3,6 +3,7 @@ import { PHYSICS, PHYSICS_VERSION, VEHICLE } from './config.js';
 const SAMPLE_SPACING = 2; // m entre muestras del eje
 const FINE_SPACING = 0.5; // m del trazado intermedio que se suaviza
 const EASING = 16; //        m, semiancho del suavizado: la curvatura entra y sale en unos 25 m
+const KERB_FROM = 1 / 220, KERB_FULL = 1 / 130; // curvaturas entre las que aparece el piano
 const BANK_RADIUS = 40; //   m; por debajo de este radio el peralte se acerca al máximo del circuito
 const TAU = Math.PI * 2;
 
@@ -175,6 +176,9 @@ export function buildTrack(def) {
     return (maxBank * sharpness) / Math.sqrt(1 + sharpness * sharpness);
   }), Float64Array);
 
+  // Presencia del piano en cada muestra, de 0 (recta) a 1.
+  const kerb = curvature.map((k) => Math.min(Math.max((Math.abs(k) - KERB_FROM) / (KERB_FULL - KERB_FROM), 0), 1));
+
   const halfRoad = def.roadWidth / 2;
   const cpCount = def.checkpoints;
   const checkpoints = new Float64Array(cpCount); // el último es la meta
@@ -185,7 +189,7 @@ export function buildTrack(def) {
     def,
     blocks,
     length, count, spacing,
-    px, py, ph, dirX, dirY, chord, slope, crest, curvature, bank, heading, blockOf,
+    px, py, ph, dirX, dirY, chord, slope, crest, curvature, bank, kerb, heading, blockOf,
     halfRoad,
     halfTotal: halfRoad + def.shoulder,
     checkpoints,
@@ -210,6 +214,16 @@ export function nearestSegment(track, x, y, index) {
     else break;
   }
   return i;
+}
+
+/**
+ * Relieve del piano a `edge` metros del eje (en valor absoluto): sube hacia fuera y el arcén vuelve a
+ * bajar. Lo comparten la física y el dibujo. `kerb` es la presencia del piano en ese punto.
+ */
+export function kerbHeight(track, kerb, edge) {
+  const beyond = edge - track.halfRoad;
+  const shape = beyond < 0 ? 1 + beyond / PHYSICS.kerbWidth : 1 - beyond / (track.halfTotal - track.halfRoad);
+  return shape > 0 ? PHYSICS.kerbRise * kerb * shape : 0;
 }
 
 /** Fracción [0, 1] recorrida del tramo `i`. */

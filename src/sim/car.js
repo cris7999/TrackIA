@@ -1,6 +1,6 @@
 import { PHYSICS as P, VEHICLE as V, DT } from './config.js';
 import { CORNERING_GRIP, frictionLimit, lockedGrip, tireCurve } from './tire.js';
-import { nearestSegment, segmentFraction } from './track.js';
+import { kerbHeight, nearestSegment, segmentFraction } from './track.js';
 
 /**
  * Mandos de un coche. `steer` ∈ [-1, 1] (positivo = izquierda), `throttle`, `brake` y
@@ -16,6 +16,9 @@ const WHEELBASE = V.frontAxle + V.rearAxle;
 const STATIC_LOAD = (V.mass * P.gravity) / 4;
 const STATIC_COMPRESSION = STATIC_LOAD / P.springRate;
 const MASS_PER_WHEEL = V.mass / 4;
+const KERB_WAVE = 2.1; //     rad/m: un resalte cada 3 m, que a 60 Hz aún se siente a fondo
+// La carga aerodinámica no cae en el centro: si apoya más detrás, levanta algo el morro.
+const AERO_ARM = (1 - P.aeroFront) * V.rearAxle - P.aeroFront * V.frontAxle;
 const MIN_SLIP_SPEED = 3; // m/s; evita dividir por cero al calcular el deslizamiento
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
@@ -50,6 +53,7 @@ export class Car {
     // Ruedas
     this.compression = new Float64Array(4);
     this.load = new Float64Array(4);
+    this.bump = new Float64Array(4); //       m que el piano o el arcén levantan la rueda
     this.wheelSlip = new Float64Array(4); //  lateral, 1 = agarre máximo
     this.wheelSpin = new Float64Array(4); //  exceso de par: >0 patina, <0 bloqueada; tarda en crecer
     // Mandos y ayudas
@@ -65,6 +69,7 @@ export class Car {
     this.crest = 0; //       curvatura vertical, positivo = vaguada
     this.bank = 0; //        peralte, positivo = lado derecho más alto
     this.press = 0; //       1/m: carga extra por v² al apoyarse en el peralte
+    this.kerb = 0; //        presencia de piano en los bordes, de 0 a 1
     this.onShoulder = false;
     this.off = false; //     ha salido por completo de la pista
   }
@@ -91,6 +96,7 @@ export class Car {
     this.load.fill(STATIC_LOAD);
     this.wheelSlip.fill(0);
     this.wheelSpin.fill(0);
+    this.bump.fill(0);
   }
 
   step(controls) {
@@ -129,9 +135,21 @@ export class Car {
       const wx = WHEEL_X[w], wy = WHEEL_Y[w], front = w < 2;
 
       const lateral = this.offset - wx * across + wy * along;
-      const onShoulder = lateral > t.halfRoad || lateral < -t.halfRoad;
-      let ground = slopeX * wx + slopeY * wy;
-      if (onShoulder) ground += P.shoulderBumps * Math.sin((this.s + wx * along) * 1.3 + w);
+      const edge = lateral < 0 ? -lateral : lateral, onShoulder = edge > t.halfRoad;
+      let bump = 0, surfaceGrip = 1;
+      if (edge > t.halfRoad - P.kerbWidth) {
+        const at = this.s + wx * along;
+        if (this.kerb > 0) bump = kerbHeight(t, this.kerb, edge);
+        if (onShoulder) {
+          bump += P.shoulderBumps * Math.sin(at * 1.3 + w);
+          surfaceGrip = P.shoulderGrip;
+        } else {
+          bump += this.kerb * P.kerbBumps * Math.sin(at * KERB_WAVE + w);
+          surfaceGrip = 1 - (1 - P.kerbGrip) * this.kerb;
+        }
+      }
+      this.bump[w] = bump;
+      const ground = slopeX * wx + slopeY * wy + bump;
 
       const attach = this.heave + this.bodyPitch * wx + this.bodyRoll * wy;
       let compression = STATIC_COMPRESSION + ground - attach;
@@ -154,9 +172,8 @@ export class Car {
       const sliding = front ? v * cosD - u * sinD : v;
       const speed = rolling < 0 ? -rolling : rolling;
 
-      let limit = frictionLimit(load, STATIC_LOAD);
+      let limit = frictionLimit(load, STATIC_LOAD) * surfaceGrip;
       if (!front) limit *= P.rearGripBonus;
-      if (onShoulder) limit *= P.shoulderGrip;
 
       // Longitudinal: lo que se pide, hasta donde llega el agarre.
       let wanted = V.mass * drive * (front ? 1 - P.driveRear : P.driveRear) * 0.5;
@@ -200,7 +217,8 @@ export class Car {
 
     // --- Carrocería sobre los muelles ---
     this.heaveRate += (lift / V.mass - P.gravity - P.downforce * speed2 - terrain) * dt;
-    this.pitchRate += ((pitchTorque + forceX * V.gravityHeight) / V.pitchInertia) * dt;
+    const aero = V.mass * P.downforce * speed2 * AERO_ARM;
+    this.pitchRate += ((pitchTorque + forceX * V.gravityHeight + aero) / V.pitchInertia) * dt;
     this.rollRate += ((rollTorque + forceY * V.gravityHeight) / V.rollInertia) * dt;
     this.heave += this.heaveRate * dt;
     this.bodyPitch += this.pitchRate * dt;
@@ -209,8 +227,11 @@ export class Car {
     // --- Movimiento sobre el plano ---
     const weight = P.gravity + terrain;
     let ax = forceX / V.mass - weight * slopeX;
-    const ay = forceY / V.mass - weight * slopeY;
-    if (throttle === 0) ax -= P.coastDrag * forward;
+    let ay = forceY / V.mass - weight * slopeY;
+    const drag = P.airDrag * Math.sqrt(speed2 + side * side);
+    ax -= drag * forward;
+    ay -= drag * side;
+    if (throttle === 0) ax -= P.rollingDrag * forward;
     this.vx += (ax * cos - ay * sin) * dt;
     this.vy += (ax * sin + ay * cos) * dt;
     let damping = P.yawDamping;
@@ -254,6 +275,7 @@ export class Car {
     this.s = (i + f) * t.spacing;
     this.offset = t.dirX[i] * (this.y - t.py[i]) - t.dirY[i] * (this.x - t.px[i]);
     this.bank = t.bank[i] + (t.bank[i + 1] - t.bank[i]) * f;
+    this.kerb = t.kerb[i] + (t.kerb[i + 1] - t.kerb[i]) * f;
     this.press = this.bank * (t.curvature[i] + (t.curvature[i + 1] - t.curvature[i]) * f);
     // La altura es la del eje menos lo que baja (o sube) el peralte hacia el lado del coche.
     this.h = t.ph[i] + (t.ph[i + 1] - t.ph[i]) * f - this.bank * this.offset;

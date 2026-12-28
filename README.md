@@ -72,6 +72,11 @@ fuerzas. El cabeceo, el balanceo y la transferencia de pesos salen de ahí, no s
   agarre antes. Soltar gas o frenar un poco dentro de la curva hace rotar el coche.
 - **Pista:** las curvas entran y salen de forma progresiva y levantan el lado exterior, lo que empuja el
   coche hacia dentro y lo aprieta contra el suelo.
+- **Pianos:** el borde pintado de las curvas se levanta 4 cm y tiene resaltes. La rueda que lo pisa
+  pierde un 10 % de agarre y vibra: atajar por dentro compensa, apoyarse en el de fuera a fondo, no.
+- **Aire:** la resistencia crece con el cuadrado de la velocidad. Fija la punta en unos 247 km/h y hace
+  que soltar gas retenga mucho en rápidas y casi nada en lentas. La carga aerodinámica cae algo más
+  sobre el eje trasero, que se asienta con la velocidad.
 
 Todo se ajusta en `src/sim/config.js`. Recarga la página después de guardar.
 
@@ -88,6 +93,10 @@ Todo se ajusta en `src/sim/config.js`. Recarga la página después de guardar.
 | Quieres más reto al frenar | `brakeAssist` (0.5) | 0 |
 | Pierde tracción al salir de curvas lentas | `tractionAssist` (0.5) | 0.8 |
 | El freno de mano derrapa poco | `handbrakeGrip` (0.62) | 0.5 |
+| La trasera baila en curvas rápidas | `aeroFront` (0.42) | 0.35 |
+| Corre poco en recta | `airDrag` (0.0014) | 0.001 (punta de 263 km/h) |
+| Los pianos sacuden demasiado o poco | `kerbBumps` (0.01), `kerbRise` (0.04) | 0.005 y 0.02, o 0.015 y 0.06 |
+| Los pianos resbalan demasiado | `kerbGrip` (0.9) | 0.97 |
 | Trompos al derrapar | `spinAssist` (22), `counterSteer` (0.45) | 35 y 0.6 |
 
 Cambia un valor cada vez, un 10–20 %. Al cambiar la física, los récords hechos con la anterior dejan

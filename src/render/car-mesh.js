@@ -92,19 +92,21 @@ export class PlayerCar {
       const factor = excess < 0 ? Math.max(1 + excess * 6, 0) : 1 + Math.min(excess * 3, 2);
       const extra = excess > 0 ? 12 * Math.min(excess * 3, 1) : 0;
       this.wheels[w].rotation.z -= ((car.forwardSpeed * factor + extra) / RADIUS) * dt;
+      this.wheels[w].position.y = RADIUS + car.bump[w];
       if (w < 2) this.wheels[w].rotation.y = car.steerAngle;
       const side = -Math.sign(WHEEL_Y[w]);
-      this.#link(w, WHEEL_X[w], side, 0.45, 0.4, 0.07);
-      this.#link(w + 4, WHEEL_X[w], side, 0.38, 0.78, 0.11);
+      const hub = RADIUS + car.bump[w];
+      this.#link(w, WHEEL_X[w], side, hub, 0.45, 0.4, 0.07);
+      this.#link(w + 4, WHEEL_X[w], side, hub, 0.38, 0.78, 0.11);
     }
     this.links.instanceMatrix.needsUpdate = true;
   }
 
-  /** Une el buje (fijo al suelo) con un punto de la carrocería (que se mueve sobre los muelles). */
-  #link(slot, x, side, mountZ, mountY, thickness) {
+  /** Une el buje (que sigue el suelo) con un punto de la carrocería (que se mueve sobre los muelles). */
+  #link(slot, x, side, hub, mountZ, mountY, thickness) {
     this.mount.set(x, mountY, side * mountZ).applyMatrix4(this.body.matrix);
-    const dy = this.mount.y - RADIUS, dz = this.mount.z - side * HUB_Z;
-    this.dummy.position.set(x, RADIUS + dy / 2, side * HUB_Z + dz / 2);
+    const dy = this.mount.y - hub, dz = this.mount.z - side * HUB_Z;
+    this.dummy.position.set(x, hub + dy / 2, side * HUB_Z + dz / 2);
     this.dummy.rotation.x = Math.atan2(-dy, dz);
     this.dummy.scale.set(thickness, thickness, Math.hypot(dy, dz));
     this.dummy.updateMatrix();

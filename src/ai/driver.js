@@ -20,6 +20,11 @@ export const NET_SHAPE = [STATE_INPUTS + BANDS.length - 1, 16, 3];
 export const GENOME_SIZE = genomeSize(NET_SHAPE);
 
 const INVERSE_WEIGHT = 1 / (VEHICLE.mass * PHYSICS.gravity);
+/** Punta real: donde la resistencia del aire iguala al motor. */
+const TOP_SPEED = (() => {
+  const { engineAccel, maxSpeed, airDrag } = PHYSICS, fade = engineAccel / maxSpeed;
+  return airDrag > 0 ? (Math.sqrt(fade * fade + 4 * airDrag * engineAccel) - fade) / (2 * airDrag) : maxSpeed;
+})();
 const squash = (x) => x / (1 + Math.abs(x)); // un trompo no debe saturar la red
 
 /**
@@ -32,13 +37,13 @@ function buildPaceNotes(track) {
   const { count, curvature, bank, spacing } = track;
   const braking = 22; // m/s² de frenada cómoda
   const pace = new Float64Array(count);
-  const { gravity, downforce, maxSpeed } = PHYSICS;
+  const { gravity, downforce } = PHYSICS;
   for (let i = 0; i < count; i++) {
     // v² · curvatura = agarre a esa velocidad. Lo aumentan la carga aerodinámica y el peralte, que
     // empuja hacia dentro y además aprieta el coche contra el suelo.
     const turn = Math.abs(curvature[i]), tilt = Math.abs(bank[i]), hold = CORNERING_GRIP + tilt;
     const demand = turn * (1 - tilt * hold) - CORNERING_GRIP * downforce;
-    pace[i] = demand > 0 ? Math.min(maxSpeed, Math.sqrt((hold * gravity) / demand)) : maxSpeed;
+    pace[i] = demand > 0 ? Math.min(TOP_SPEED, Math.sqrt((hold * gravity) / demand)) : TOP_SPEED;
   }
   for (let pass = 0; pass < 2; pass++) { // dos pasadas: el circuito es cerrado
     for (let i = count - 1; i >= 0; i--) {

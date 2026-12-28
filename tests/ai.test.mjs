@@ -43,12 +43,12 @@ test('aprende a completar el circuito, y se guarda, carga y continúa', async ()
   await withPool(4, async (pool) => {
     const trainer = new Trainer({ trackDef, pool, populationSize: 300, seed: 1 });
     let best = -Infinity;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       const g = await trainer.runGeneration();
       assert.ok(g.bestFitness >= best - 1e-3, 'el elitismo no debe perder al campeón');
       best = g.bestFitness;
     }
-    assert.ok(trainer.last.bestTime > 0, 'ningún coche ha terminado en 40 generaciones');
+    assert.ok(trainer.last.bestTime > 0, 'ningún coche ha terminado en 80 generaciones');
 
     const model = JSON.parse(JSON.stringify(trainer.toModel('Prueba')));
     assert.ok(Math.abs(model.time - trainer.last.bestTime) < 1e-3);
@@ -60,7 +60,7 @@ test('aprende a completar el circuito, y se guarda, carga y continúa', async ()
 
     const resumed = new Trainer({ trackDef, pool, populationSize: 120, seed: 2, model });
     const next = await resumed.runGeneration();
-    assert.equal(next.generation, 41);
+    assert.equal(next.generation, model.generation + 1);
     assert.ok(next.bestFitness >= best - 1e-3, 'al cargar se pierde nivel');
 
     // Cambiar el tamaño de la población en marcha.

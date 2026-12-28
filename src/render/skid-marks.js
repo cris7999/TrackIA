@@ -46,7 +46,7 @@ export class SkidMarks {
       const dx = x - this.lastX[w], dy = y - this.lastY[w], gap = Math.hypot(dx, dy);
       if (gap < 0.7) continue;
       if (gap < 4) { // NaN (rueda recién apoyada) no entra
-        const h = car.h + pitch * WHEEL_X[w] + roll * WHEEL_Y[w];
+        const h = car.h + pitch * WHEEL_X[w] + roll * WHEEL_Y[w] + car.bump[w];
         this.dummy.position.set(x - dx / 2, h + 0.04, -(y - dy / 2));
         this.dummy.rotation.set(roll, Math.atan2(dy, dx), pitch, 'YZX');
         this.dummy.scale.set(gap * 1.1, 1, 1);

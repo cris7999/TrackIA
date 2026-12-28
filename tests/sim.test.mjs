@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACK_DEFS, getTrackDef } from '../src/sim/tracks.js';
-import { buildTrack, minClearance } from '../src/sim/track.js';
+import { buildTrack, kerbHeight, minClearance } from '../src/sim/track.js';
 import { Car, createControls } from '../src/sim/car.js';
 import { VEHICLE, PHYSICS } from '../src/sim/config.js';
 import { lockedGrip, tireCurve } from '../src/sim/tire.js';
@@ -54,6 +54,55 @@ test('el peralte da apoyo: la altura cambia de lado a lado y permite curvas más
   assert.ok(banked.turned > plain.turned * 1.04, 'gira más a la misma velocidad');
   const { car } = banked, wall = car.track.bank[car.index];
   assert.ok(wall < 0 && Math.abs(car.surfaceRoll + wall * Math.cos(car.heading - car.track.heading[car.index])) < 0.02);
+});
+
+test('los pianos solo están en las curvas, y su relieve no tiene escalones', () => {
+  const t = buildTrack(TRACK_DEFS[0]), edge = t.halfRoad;
+  t.kerb.forEach((k, i) => {
+    assert.ok(k >= 0 && k <= 1);
+    if (Math.abs(t.curvature[i]) < 1 / 300) assert.equal(k, 0);
+    if (Math.abs(t.curvature[i]) > 1 / 100) assert.equal(k, 1);
+  });
+  assert.equal(kerbHeight(t, 1, edge - PHYSICS.kerbWidth), 0);
+  assert.equal(kerbHeight(t, 1, edge), PHYSICS.kerbRise);
+  assert.equal(kerbHeight(t, 1, t.halfTotal), 0);
+  assert.equal(kerbHeight(t, 0, edge), 0);
+});
+
+test('pisar el piano hace vibrar solo las ruedas que lo tocan y resta agarre', () => {
+  const drive = (withKerb) => {
+    const t = buildTrack({ id: 'o', unit: 8, roadWidth: 14, shoulder: 3, checkpoints: 3, layout: 'S2 L20 L20 S2 L20 L20' });
+    if (!withKerb) t.kerb.fill(0);
+    const car = new Car(t), c = createControls(), want = 1.4 - t.halfRoad; // ruedas derechas sobre el borde
+    car.placeAt(t.length * 0.12);
+    car.x -= t.dirY[car.index] * want; car.y += t.dirX[car.index] * want;
+    car.vx = 40 * Math.cos(car.heading); car.vy = 40 * Math.sin(car.heading); car.forwardSpeed = 40;
+    let shake = 0, last = 0, inside = 0;
+    for (let i = 0; i < 100; i++) {
+      const error = t.heading[car.index + 3] - car.heading + (want - car.offset) * 0.06;
+      c.steer = Math.max(-1, Math.min(1, error * 5));
+      c.throttle = car.forwardSpeed < 40 ? 0.6 : 0;
+      car.step(c);
+      if (i > 40) { shake += Math.abs(car.load[1] - last); inside = Math.max(inside, Math.abs(car.bump[0])); }
+      last = car.load[1];
+    }
+    return { shake: shake / 59, inside, offset: car.offset - want };
+  };
+  const kerb = drive(true), plain = drive(false);
+  assert.ok(Math.abs(kerb.offset) < 0.4, 'se puede ir por el piano sin perder el coche');
+  assert.ok(kerb.shake > plain.shake * 4, 'vibra');
+  assert.equal(kerb.inside, 0);
+});
+
+test('la resistencia del aire limita la punta y frena más cuanto más rápido', () => {
+  const [car, c] = flatCar(60);
+  c.throttle = 1; run(car, c, 900);
+  const top = car.forwardSpeed;
+  assert.ok(top > 65 && top < 72, `punta ${top.toFixed(1)} m/s`);
+  run(car, c, 120);
+  assert.ok(Math.abs(car.forwardSpeed - top) < 0.5, 'velocidad estable');
+  const lift = (speed) => { const [coasting, idle] = flatCar(speed); run(coasting, idle, 30); return speed - coasting.forwardSpeed; };
+  assert.ok(lift(60) > 2.5 * lift(30), 'soltar gas retiene mucho más a alta velocidad');
 });
 
 test('un circuito que no cierra da un error claro', () => {

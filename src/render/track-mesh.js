@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { createRng } from '../ai/genetic.js';
+import { kerbHeight } from '../sim/track.js';
+import { PHYSICS } from '../sim/config.js';
 
 const GROUND_Y = -1.6;
-const KERB = 0.9;
-const KERB_CURVATURE = 1 / 160; // los pianos empiezan donde la pista ya gira de verdad
+const KERB = PHYSICS.kerbWidth; // lo que se ve es lo que se pisa
 const TRIM = 0.4;
 const LIFT = 0.02;
 
@@ -42,7 +43,7 @@ export class TrackScenery {
     let nx = -(t.dirY[k] + t.dirY[before]), ny = t.dirX[k] + t.dirX[before];
     const len = Math.hypot(nx, ny);
     nx /= len; ny /= len;
-    return [t.px[k] + nx * offset, t.ph[k] - t.bank[k] * offset + y, -(t.py[k] + ny * offset)];
+    return [t.px[k] + nx * offset, t.ph[k] - t.bank[k] * offset + kerbHeight(t, t.kerb[k], Math.abs(offset)) + y, -(t.py[k] + ny * offset)];
   }
 
   #road() {
@@ -59,7 +60,7 @@ export class TrackScenery {
 
     for (let i = 0; i < t.count; i++) {
       const alternate = t.blockOf[i] % 2 ? 1 : 0.93; // se distinguen los bloques
-      const curve = Math.abs(t.curvature[i]) > KERB_CURVATURE;
+      const curve = t.kerb[i] > 0 || t.kerb[i + 1] > 0;
       b.setColor(theme.road, alternate);
       strip(i, half - KERB, -half + KERB);
       if (curve) b.setColor((i >> 1) % 2 ? '#f7f4ee' : theme.accent);

@@ -37,6 +37,13 @@ function readPose(car, pose) {
   pose.bodyRoll = car.relativeRoll;
 }
 
+/** Fracción de ruedas sobre un piano o el arcén. */
+function roughness(car) {
+  let wheels = 0;
+  for (let w = 0; w < 4; w++) if (car.bump[w] !== 0) wheels++;
+  return wheels / 4;
+}
+
 function mixPose(a, b, t, out) {
   for (const key in out) out[key] = a[key] + (b[key] - a[key]) * t;
 }
@@ -191,7 +198,7 @@ export class RaceMode {
     mixPose(this.previous, this.current, this.accumulator / DT, pose);
     applyPose(this.playerCar.group, pose);
     if (!this.paused) this.playerCar.animate(pose, car, dt);
-    this.camera.follow(pose, car.forwardSpeed, dt);
+    this.camera.follow(pose, car.forwardSpeed, dt, this.race.falling ? 0 : roughness(car));
     this.ghosts.update(this.clock + this.accumulator, pose);
     this.#updateHud(dt);
   }
