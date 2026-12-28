@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrackIA</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 13 6 3h8l-4 10z' fill='%23ffd23f'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- Menú principal -->
+  <section id="menu" class="screen" hidden>
+    <div class="menu-side">
+      <h1 class="wordmark">Track<b>IA</b></h1>
+      <nav id="mode-list" class="modes" aria-label="Modo de juego">
+        <button data-mode="race"><strong>Jugar</strong><span>Tú contra el cronómetro</span></button>
+        <button data-mode="train"><strong>Entrenar IA</strong><span>Mira cómo aprende a conducir</span></button>
+        <button data-mode="rivals"><strong>Competir</strong><span>Contra tu récord o una IA de tu nivel</span></button>
+      </nav>
+      <div id="rivals" class="rivals" hidden>
+        <h2>Elige rival</h2>
+        <div id="rival-options" class="options" role="radiogroup" aria-label="Tipo de rival"></div>
+        <p id="rival-note" class="note" role="status"></p>
+        <div class="row">
+          <button id="rivals-start" class="primary">Correr</button>
+          <button id="rivals-back">Volver</button>
+        </div>
+      </div>
+    </div>
+    <fieldset id="circuits" class="circuits"><legend>Circuito</legend></fieldset>
+    <p id="menu-note" class="note menu-note" role="status"></p>
+  </section>
+
+  <!-- HUD de carrera -->
+  <section id="hud" class="screen" hidden>
+    <div class="hud-top">
+      <div id="hud-time" class="hud-time">0:00.000</div>
+      <div id="hud-delta" class="hud-delta" hidden><b id="hud-delta-value"></b><span id="hud-delta-name"></span></div>
+    </div>
+    <div class="hud-left">
+      <dl id="hud-sectors" class="sectors"></dl>
+    </div>
+    <ol id="hud-rivals" class="hud-rivals"></ol>
+    <div id="hud-map" class="hud-map"></div>
+    <div class="hud-speed"><b id="hud-speed">0</b><span>km/h</span></div>
+    <div id="hud-message" class="hud-message" hidden></div>
+    <p id="hud-keys" class="hud-keys">
+      <kbd>↑↓←→</kbd> o <kbd>WASD</kbd> conducir · <kbd>Espacio</kbd> freno de mano · <kbd>R</kbd> reiniciar ·
+      <kbd>Intro</kbd> último checkpoint · <kbd>C</kbd> cámara · <kbd>Esc</kbd> pausa
+    </p>
+  </section>
+
+  <!-- Pausa y resultado -->
+  <section id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+    <div class="card">
+      <h2 id="overlay-title"></h2>
+      <div id="overlay-body"></div>
+      <div id="overlay-actions" class="row"></div>
+    </div>
+  </section>
+
+  <!-- Entrenamiento -->
+  <section id="training" class="screen" hidden>
+    <aside class="lab">
+      <header>
+        <button id="train-exit" class="quiet">‹ Menú</button>
+        <h2 id="train-title"></h2>
+      </header>
+      <dl class="tiles">
+        <div><dt>Generación</dt><dd id="t-generation">0</dd></div>
+        <div><dt id="t-best-label">Mejor tiempo</dt><dd id="t-best">–</dd></div>
+        <div><dt>Llegan a meta</dt><dd id="t-finish">0 %</dd></div>
+        <div><dt>Recompensa</dt><dd id="t-reward">–</dd></div>
+      </dl>
+      <div id="train-charts" class="charts"></div>
+      <details id="train-settings" open>
+        <summary>Población y paralelismo</summary>
+        <label class="slider">Coches por generación <output id="population-out"></output>
+          <input id="population" type="range" min="40" max="600" step="20"></label>
+        <label class="slider">Coches visibles <output id="visible-out"></output>
+          <input id="visible" type="range" min="1" max="300" step="1"></label>
+        <label class="slider">Hilos de CPU <output id="threads-out"></output>
+          <input id="threads" type="range" min="1" step="1"></label>
+      </details>
+      <details>
+        <summary>Función de recompensa</summary>
+        <div id="reward-fields" class="reward"></div>
+        <button id="reward-reset" class="quiet">Restaurar valores</button>
+      </details>
+      <footer>
+        <div class="row">
+          <button id="train-save">Guardar IA</button>
+          <button id="train-load">Cargar IA</button>
+          <button id="train-new">Empezar de cero</button>
+        </div>
+        <form id="save-form" class="row" hidden>
+          <input id="save-name" maxlength="40" required aria-label="Nombre de la IA">
+          <button class="primary">Guardar</button>
+        </form>
+        <ul id="load-list" class="load-list" hidden></ul>
+        <p id="train-note" class="note" role="status"></p>
+      </footer>
+    </aside>
+    <div class="transport">
+      <button id="train-toggle" class="primary">Iniciar</button>
+      <div id="train-speed" class="segmented" role="radiogroup" aria-label="Velocidad de simulación"></div>
+      <div id="train-camera" class="segmented" role="radiogroup" aria-label="Cámara"></div>
+      <button id="train-challenge">Correr contra ella</button>
+      <span id="train-watching" class="watching"></span>
+    </div>
+  </section>
+
+  <noscript>TrackIA necesita JavaScript.</noscript>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

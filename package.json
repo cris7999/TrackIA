@@ -1,0 +1,12 @@
+{
+  "name": "trackia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carreras 3D arcade con IAs neuroevolutivas y fantasmas",
+  "scripts": {
+    "start": "python3 server.py",
+    "test": "node --test tests/",
+    "train": "node tools/train.mjs"
+  }
+}
