@@ -9,6 +9,11 @@ export const DECIDE_EVERY = 3;
 /** Límites (m) de las franjas de visión: la red recibe cuánto gira la pista en cada una. */
 const BANDS = [0, 8, 18, 30, 45, 65, 90, 125];
 const STATE_INPUTS = 14;
+/** Entradas que la IA de carrera retoca: velocidad y margen sobre el ritmo (en m/s ÷ SPEED_SCALE y ÷ MARGIN_SCALE). */
+export const SPEED_INPUT = 0, MARGIN_INPUT = 13;
+export const SPEED_SCALE = 60, MARGIN_SCALE = 15;
+/** Entrada con la posición a lo ancho: la IA de carrera la desplaza para cambiar de trazada. */
+export const OFFSET_INPUT = 8;
 /** Metros por delante a los que se lee el peralte: es donde apoyará el coche al reaccionar. */
 const BANK_AHEAD = 15;
 
@@ -65,11 +70,17 @@ export class Driver {
   }
 
   decide(car, controls) {
+    this.sense(car);
+    this.act(controls);
+  }
+
+  /** Rellena las entradas de la red con lo que percibe el coche. */
+  sense(car) {
     const { track, bandIndex } = this;
     const input = this.net.input, heading = track.heading;
     const load = car.load[0] + car.load[1] + car.load[2] + car.load[3];
     // Movimiento
-    input[0] = car.forwardSpeed / 60;
+    input[SPEED_INPUT] = car.forwardSpeed / SPEED_SCALE;
     input[1] = car.sideSpeed / 15;
     input[2] = car.yawRate;
     // Neumáticos: cuánto margen queda delante (subviraje) y detrás (sobreviraje)
@@ -79,19 +90,22 @@ export class Driver {
     input[6] = squash((car.wheelSpin[0] + car.wheelSpin[1]) * 5); // bloqueo delantero
     input[7] = squash((car.wheelSpin[2] + car.wheelSpin[3]) * 5); // bloqueo o patinaje trasero
     // Posición y mandos
-    input[8] = car.offset / track.halfRoad;
+    input[OFFSET_INPUT] = car.offset / track.halfRoad;
     input[9] = wrapAngle(heading[car.index] - car.heading) * 2;
     input[10] = car.steer;
     input[11] = car.slope * 6;
     input[12] = track.bank[(car.index + this.bankAhead) % track.count] * 10;
-    input[13] = (car.forwardSpeed - this.pace[car.index]) / 15;
+    input[MARGIN_INPUT] = (car.forwardSpeed - this.pace[car.index]) / MARGIN_SCALE;
     let from = heading[car.index];
     for (let b = 1; b < bandIndex.length; b++) {
       const to = heading[car.index + bandIndex[b]];
       input[STATE_INPUTS + b - 1] = (to - from) * 1.5;
       from = to;
     }
+  }
 
+  /** Ejecuta la red y convierte sus salidas en mandos. */
+  act(controls) {
     this.net.run();
     const out = this.net.output;
     controls.steer = out[0] > 1 ? 1 : out[0] < -1 ? -1 : out[0];

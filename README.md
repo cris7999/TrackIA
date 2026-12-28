@@ -1,7 +1,10 @@
 # TrackIA
 
-Carreras 3D arcade contra el cronómetro, con IAs que aprenden a conducir por neuroevolución y
-fantasmas contra los que competir.
+Carreras 3D arcade con IAs que aprenden a conducir por neuroevolución. Dos modalidades:
+
+- **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa y Cumbre.
+- **Carrera:** parrilla, vueltas y contacto real contra hasta siete IAs entrenadas para competir en
+  grupo. Circuito Ribera, de 22 m de ancho. Sin fantasmas.
 
 ## Arrancar
 
@@ -19,7 +22,7 @@ está ocupado: `python3 server.py --port 8080`.
 | ↑ ↓ ← → / WASD | Gas, freno y marcha atrás, giro |
 | Espacio | Freno de mano: tócalo girando para derrapar |
 | R | Reinicio instantáneo |
-| Intro | Volver al último checkpoint |
+| Intro | Volver al último checkpoint (contrarreloj) o a la pista (carrera) |
 | C / Esc | Cámara / pausa |
 
 En el entrenamiento, Espacio inicia o pausa y C cambia de cámara.
@@ -44,16 +47,22 @@ server.py            Servidor local: archivos estáticos + guardado en data/
 index.html, css/     Interfaz
 src/sim/             Simulación, sin DOM ni Three.js
   config.js            Todos los parámetros del coche
+  tracks.js            Circuitos y modalidad de cada uno (`mode`)
   car.js, tire.js      Modelo de 4 ruedas: suspensión, carga y neumáticos
+  race.js, lap.js      Contrarreloj: una vuelta de un coche
+  grand-prix.js        Carrera: parrilla, vueltas, clasificación, rebufo y culpa de cada toque
+  contact.js           Choques entre coches y contra los muros
   timeline.js          Tiempo de un fantasma en cada punto de la pista (diferencial en vivo)
 src/ai/              Red, algoritmo genético, recompensa, workers; sin DOM ni Three.js
   rivals.js            Historial de vueltas de IA y emparejamiento por tiempo
+  racing/              IA de carrera: radar, piloto, recompensa, mangas, entrenador y modelo
 src/render/          Escenario, coches, cámaras (Three.js)
-src/modes/           Menú, elección de rival, carrera y entrenamiento
+src/modes/           Menú y pantallas. Contrarreloj: rival-picker, race-mode, training-mode.
+                     Carrera: race-setup, grand-prix-mode, race-lab-mode
 src/ui/, storage/    HUD, gráficas, teclado, guardado
 tools/train.mjs      Entrenamiento sin interfaz (Node, opcional)
 tests/               Pruebas (Node, opcional)
-data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito
+data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito y una parrilla de carrera
 data/ghosts/         Tus récords (bórralos para empezar sin tiempos)
 vendor/three/        Three.js
 ```
@@ -120,7 +129,75 @@ de meta ofrece la siguiente más rápida.
 El diferencial compara tu tiempo con el del rival en el mismo punto de la pista: verde y negativo,
 vas por delante.
 
+## Carrera
+
+En **Carrera** eliges dificultad, rivales (1 a 7), puesto de salida y vueltas. La dificultad cambia lo
+cerca del límite que conducen: en Fácil frenan antes y pasan más despacio por las curvas. Llevan el
+mismo coche que tú. El menú enseña el tiempo por vuelta de cada nivel.
+
+- **Contacto:** los coches se apoyan y se empujan con poco rebote. Un roce no hace trompear; un
+  alcance fuerte reparte la velocidad entre los dos. En los bordes hay muros, así que no se cae nadie.
+- **Rebufo:** hasta 34 m detrás de otro coche y alineado con él, el aire frena hasta la mitad.
+- **Intro** te recoloca en la pista. Durante segundo y medio, y hasta que no tengas a nadie encima, no
+  chocas con los demás.
+
+Se ajusta en `CONTACT` (`src/sim/config.js`). No afecta a los tiempos de contrarreloj.
+
+| Si lo notas… | Parámetro (valor actual) | Prueba |
+|---|---|---|
+| Un toque descoloca demasiado | `yawFactor` (0.45), `maxYawKick` (0.9) | 0.3 y 0.6 |
+| Los choques no se sienten | `yawFactor` (0.45), `restitution` (0.12) | 0.7 y 0.25 |
+| Los coches se enganchan al rozarse | `friction` (0.12) | 0.05 |
+| Cuesta seguir o adelantar en recta | `draftMax` (0.5), `draftLength` (34) | 0.65 y 45 |
+
+### La IA de carrera
+
+Es otra IA, con sus propios archivos (`src/ai/racing/`), su entrenador y su tipo de modelo
+(`race-model`): ni las de contrarreloj aparecen en la parrilla ni al revés. Son dos redes en cascada:
+
+1. **Ritmo:** la misma red que la de contrarreloj. Sabe ir rápido y no ve a nadie.
+2. **Tráfico:** mira a los rivales y corrige a la primera. Le indica por qué línea ir y añade o quita
+   volante, gas y freno. Con aire limpio no interviene, así que se conduce por la trazada óptima.
+
+La de tráfico recibe la distancia, el lado y la velocidad relativa del coche de delante y del de detrás;
+la distancia y el lado del segundo por delante; quién va en paralelo a cada lado (los ángulos muertos);
+la pista libre a izquierda y derecha; el rebufo; la frenada necesaria para no alcanzar al de delante; y
+algo de contexto (velocidad, posición y curvas próximas).
+
+Esa red se consulta con la escena y con su reflejo en un espejo, para que reaccione igual a un rival por la
+izquierda que por la derecha. Sin eso cogía la manía de irse siempre hacia el mismo lado.
+
+Aprende por fases, y pasa sola de una a otra:
+
+| Fase | Qué hace |
+|---|---|
+| Ritmo en solitario | Aprende a ir rápido en todos los niveles de dificultad. Si cargas una IA de contrarreloj, parte de lo que ya sabe |
+| Duelos | Tres coches, uno de ellos sin mirar a nadie. Las multas por contacto se rebajan para que se atreva a adelantar |
+| Pelotón | Seis coches y multas completas |
+
+La red de ritmo evoluciona como la de contrarreloj. La de tráfico usa una estrategia evolutiva
+(`strategy.js`): mantiene un piloto medio y lo mueve hacia el promedio de las variaciones que mejor
+resultado dan. En grupo, ganar una manga tiene mucho de suerte y promediar la cancela.
+
+Cada piloto corre varias mangas por generación contra otros de la población, con rivales, parrilla y
+punto de la pista distintos. Al guardar se examina a los 24 mejores en 16 rondas y se quedan ocho, uno
+por coche: por eso no conducen todos igual.
+
+La recompensa está en `RACE_REWARD` (`src/ai/racing/race-reward.js`) y en el panel de entrenamiento.
+Tres puntos equivalen a un metro. En un toque, la culpa es de quien va detrás, salvo que el de delante se
+le cruce; en paralelo, de quien se mueve hacia el otro.
+
+| Si los pilotos… | Prueba a |
+|---|---|
+| no adelantan nunca | Subir *por adelantamiento limpio* a 900 |
+| chocan demasiado | Subir *multa por toque provocado* a 1500 |
+| cierran la puerta a quien ya está al lado | Subir *multa por segundo cerrando el hueco* a 500 |
+| se dejan pasar sin defenderse | Subir *por defenderse de un rival* a 700 |
+
 ## Cómo aprenden
+
+Esto vale para las de contrarreloj y para la red de ritmo de las de carrera.
+
 
 Cada coche lleva una red de 21 entradas, 16 neuronas y 3 salidas (volante, gas, freno) y decide 20
 veces por segundo. No usa imágenes ni conoce el circuito de antemano. Recibe:
@@ -135,7 +212,7 @@ veces por segundo. No usa imágenes ni conoce el circuito de antemano. Recibe:
 Las marcadas en negrita son las más recientes. Sin las de bloqueo, la red no sabría que está pisando
 demasiado el freno; sin la del peralte, no podría distinguir una curva con apoyo de una plana. La
 velocidad orientativa también cuenta con el peralte.
-Si añades sensores, hazlo en `Driver.decide` y sube `MODEL_FORMAT`: las redes guardadas dejan de valer.
+Si añades sensores, hazlo en `Driver.sense` y sube `MODEL_FORMAT`: las redes guardadas dejan de valer.
 
 En cada generación se conservan los mejores y el resto son cruces y mutaciones de ellos. La
 población se reparte en islas (`src/ai/genetic.js`) para que no se estanque entera en la misma
@@ -165,7 +242,8 @@ eje y por tramos contiguos.
 
 ## Añadir o cambiar un circuito
 
-Edita `src/sim/tracks.js`. Un circuito es una cadena de bloques: `S4` recta, `L2`/`R2` curva de 90°
+Edita `src/sim/tracks.js`. `mode` decide su modalidad y, con ella, qué enseña el menú: `TIME_TRIAL` o
+`GRID_RACE`. Un circuito de carrera necesita su propia IA: entrénala desde el menú. Un circuito es una cadena de bloques: `S4` recta, `L2`/`R2` curva de 90°
 con ese radio, `XL3/1` chicane, y `+6`/`-6` para subir o bajar metros. Debe volver al punto de
 partida; si no, el error dice dónde termina. `banking` son los grados de peralte de las curvas más
 cerradas, y las transiciones entre recta y curva se generan solas. Al cambiar un trazado, sus récords dejan de aplicarse.
@@ -178,6 +256,10 @@ node tools/train.mjs --track costa --generations 500 --population 300 --name "IA
 
 ```bash
 node tools/train.mjs --resume base-costa-experta --generations 500
+```
+
+```bash
+node tools/train.mjs --track ribera --generations 900 --name "Mi parrilla"
 ```
 
 ```bash

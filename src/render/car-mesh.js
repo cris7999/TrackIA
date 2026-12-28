@@ -3,6 +3,7 @@ import { MeshBuilder } from './geometry.js';
 import { WHEEL_X, WHEEL_Y } from '../sim/car.js';
 import { VEHICLE } from '../sim/config.js';
 
+export const PLAYER_COLOR = '#ff5a36';
 const RADIUS = VEHICLE.wheelRadius;
 const WHEEL_WIDTH = 0.42;
 const HUB_Z = 0.72; //   cara interior de la rueda, donde se ancla la suspensión
@@ -47,7 +48,7 @@ export function createWheelSetGeometry() {
   return b.build();
 }
 
-/** Coche del jugador: carrocería sobre muelles, ruedas que giran y se orientan, y suspensión visible. */
+/** Coche completo (el jugador y sus rivales de carrera): carrocería sobre muelles, ruedas que giran y se orientan, y suspensión visible. */
 export class PlayerCar {
   constructor(color) {
     this.group = new THREE.Group();

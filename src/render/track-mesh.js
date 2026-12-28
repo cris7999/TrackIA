@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { createRng } from '../ai/genetic.js';
 import { kerbHeight } from '../sim/track.js';
-import { PHYSICS } from '../sim/config.js';
+import { CONTACT, PHYSICS } from '../sim/config.js';
+import { gridPlace, MAX_CARS } from '../sim/grand-prix.js';
+import { GRID_RACE } from '../sim/tracks.js';
 
 const GROUND_Y = -1.6;
 const KERB = PHYSICS.kerbWidth; // lo que se ve es lo que se pisa
 const TRIM = 0.4;
 const LIFT = 0.02;
+const WALL_HEIGHT = 0.95;
 
 /** Construye todo el escenario de un circuito como un grupo desechable. */
 export class TrackScenery {
@@ -17,6 +20,7 @@ export class TrackScenery {
     this.resources = [];
     this.gates = [];
     this.#road();
+    if (track.def.mode === GRID_RACE) this.#barriers();
     this.#gates();
     this.#cornerBoards();
     this.#ground();
@@ -106,6 +110,37 @@ export class TrackScenery {
     this.#mesh(line.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   }
 
+  /** Muros a ambos lados y casillas de parrilla: solo en los circuitos de carrera. */
+  #barriers() {
+    const t = this.track, b = new MeshBuilder(), outer = t.halfTotal, inner = outer - CONTACT.wallMargin;
+    for (let i = 0; i < t.count; i++) {
+      b.setColor((i >> 2) % 2 ? '#f7f4ee' : t.def.theme.accent);
+      for (const side of [1, -1]) {
+        const at = (k, offset, y) => this.#edge(k, side * offset, y);
+        const face = [at(i, inner, 0), at(i + 1, inner, 0), at(i + 1, inner, WALL_HEIGHT), at(i, inner, WALL_HEIGHT)];
+        const top = [face[3], face[2], at(i + 1, outer, WALL_HEIGHT), at(i, outer, WALL_HEIGHT)];
+        const back = [top[3], top[2], at(i + 1, outer, -0.2), at(i, outer, -0.2)];
+        for (const q of [face, top, back]) if (side > 0) b.quad(...q); else b.quad(q[3], q[2], q[1], q[0]);
+      }
+    }
+    b.setColor('#f7f4ee');
+    for (let slot = 0; slot < MAX_CARS; slot++) {
+      const { back, lateral } = gridPlace(slot), front = t.length - back + 2.9;
+      const i = Math.floor(front / t.spacing) % t.count, x = front - i * t.spacing;
+      const mark = (x0, x1, y0, y1) => {
+        const p = (dx, off) => {
+          const e = this.#edge(i, off, LIFT);
+          return [e[0] + t.dirX[i] * dx, e[1], e[2] - t.dirY[i] * dx];
+        };
+        b.quad(p(x0, y1), p(x0, y0), p(x1, y0), p(x1, y1));
+      };
+      mark(x, x + 0.25, lateral - 1.5, lateral + 1.5);
+      mark(x - 1.8, x, lateral - 1.5, lateral - 1.3);
+      mark(x - 1.8, x, lateral + 1.3, lateral + 1.5);
+    }
+    this.#mesh(b.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), { receive: true });
+  }
+
   #gates() {
     const t = this.track;
     const span = t.halfTotal * 2, geometry = new MeshBuilder();
@@ -121,6 +156,7 @@ export class TrackScenery {
     this.#keep(built, ...Object.values(this.gateMaterials));
     t.checkpoints.forEach((s, n) => {
       const finish = n === t.checkpoints.length - 1;
+      if (!finish && t.def.mode === GRID_RACE) return; // por vueltas solo cuenta la meta
       const i = Math.round(s / t.spacing) % t.count;
       const gate = new THREE.Mesh(built, finish ? this.gateMaterials.finish : this.gateMaterials.pending);
       gate.position.set(t.px[i], t.ph[i], -t.py[i]);

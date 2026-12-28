@@ -20,11 +20,21 @@
   <section id="menu" class="screen" hidden>
     <div class="menu-side">
       <h1 class="wordmark">Track<b>IA</b></h1>
+      <div id="discipline" class="segmented discipline" role="radiogroup" aria-label="Modalidad"></div>
       <nav id="mode-list" class="modes" aria-label="Modo de juego">
         <button data-mode="race"><strong>Jugar</strong><span>Tú contra el cronómetro</span></button>
         <button data-mode="train"><strong>Entrenar IA</strong><span>Mira cómo aprende a conducir</span></button>
         <button data-mode="rivals"><strong>Competir</strong><span>Contra tu récord o una IA de tu nivel</span></button>
       </nav>
+      <div id="race-setup" class="rivals" hidden>
+        <h2>Carrera</h2>
+        <div id="setup-options" class="setup"></div>
+        <p id="setup-note" class="note" role="status"></p>
+        <div class="row">
+          <button id="setup-start" class="primary">Correr</button>
+          <button id="setup-train">Entrenar IA</button>
+        </div>
+      </div>
       <div id="rivals" class="rivals" hidden>
         <h2>Elige rival</h2>
         <div id="rival-options" class="options" role="radiogroup" aria-label="Tipo de rival"></div>
@@ -54,7 +64,7 @@
     <div id="hud-message" class="hud-message" hidden></div>
     <p id="hud-keys" class="hud-keys">
       <kbd>↑↓←→</kbd> o <kbd>WASD</kbd> conducir · <kbd>Espacio</kbd> freno de mano · <kbd>R</kbd> reiniciar ·
-      <kbd>Intro</kbd> último checkpoint · <kbd>C</kbd> cámara · <kbd>Esc</kbd> pausa
+      <kbd>Intro</kbd> <span id="hud-key-return"></span> · <kbd>C</kbd> cámara · <kbd>Esc</kbd> pausa
     </p>
   </section>
 
@@ -101,7 +111,7 @@
           <button id="train-load">Cargar IA</button>
           <button id="train-new">Empezar de cero</button>
         </div>
-        <form id="save-form" class="row" hidden>
+        <form id="save-form" class="row save-form" hidden>
           <input id="save-name" maxlength="40" required aria-label="Nombre de la IA">
           <button class="primary">Guardar</button>
         </form>
@@ -115,6 +125,56 @@
       <div id="train-camera" class="segmented" role="radiogroup" aria-label="Cámara"></div>
       <button id="train-challenge">Correr contra ella</button>
       <span id="train-watching" class="watching"></span>
+    </div>
+  </section>
+
+  <!-- Entrenamiento de la IA de carrera -->
+  <section id="race-lab" class="screen" hidden>
+    <aside class="lab">
+      <header>
+        <button id="lab-exit" class="quiet">‹ Menú</button>
+        <h2 id="lab-title"></h2>
+      </header>
+      <dl class="tiles">
+        <div><dt>Generación</dt><dd id="l-generation">0</dd></div>
+        <div><dt>Fase <span id="l-phase"></span></dt><dd id="l-phase-name" class="words"></dd></div>
+        <div><dt>Toques culpa suya/min</dt><dd id="l-contacts">–</dd></div>
+        <div><dt>Adelantamientos/min</dt><dd id="l-overtakes">–</dd></div>
+      </dl>
+      <div id="lab-charts" class="charts"></div>
+      <button id="lab-advance">Pasar a la fase siguiente</button>
+      <details>
+        <summary>Población y paralelismo</summary>
+        <label class="slider">Pilotos por generación <output id="lab-population-out"></output>
+          <input id="lab-population" type="range" min="60" max="600" step="20"></label>
+        <label class="slider">Hilos de CPU <output id="lab-threads-out"></output>
+          <input id="lab-threads" type="range" min="1" step="1"></label>
+      </details>
+      <details>
+        <summary>Función de recompensa</summary>
+        <div id="lab-reward" class="reward"></div>
+        <button id="lab-reward-reset" class="quiet">Restaurar valores</button>
+      </details>
+      <footer>
+        <div class="row">
+          <button id="lab-save">Guardar IA</button>
+          <button id="lab-load">Cargar IA</button>
+          <button id="lab-new">Empezar de cero</button>
+        </div>
+        <form id="lab-save-form" class="row save-form" hidden>
+          <input id="lab-save-name" maxlength="40" required aria-label="Nombre de la IA">
+          <button class="primary">Guardar</button>
+        </form>
+        <ul id="lab-load-list" class="load-list" hidden></ul>
+        <p id="lab-note" class="note" role="status"></p>
+      </footer>
+    </aside>
+    <div class="transport">
+      <button id="lab-toggle" class="primary">Iniciar</button>
+      <div id="lab-speed" class="segmented" role="radiogroup" aria-label="Velocidad de la demostración"></div>
+      <div id="lab-camera" class="segmented" role="radiogroup" aria-label="Cámara"></div>
+      <button id="lab-challenge">Correr contra ellos</button>
+      <span id="lab-watching" class="watching"></span>
     </div>
   </section>
 

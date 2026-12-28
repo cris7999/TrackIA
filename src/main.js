@@ -2,14 +2,16 @@ import { $ } from './ui/dom.js';
 import { overlay } from './ui/overlay.js';
 import { openStore, preferences } from './storage/store.js';
 import { buildTrack } from './sim/track.js';
-import { TRACK_DEFS, getTrackDef } from './sim/tracks.js';
+import { TIME_TRIAL, getTrackDef, tracksFor } from './sim/tracks.js';
 import { Stage } from './render/stage.js';
 import { Duels } from './modes/duels.js';
 import { MenuMode } from './modes/menu-mode.js';
 import { RaceMode } from './modes/race-mode.js';
 import { TrainingMode } from './modes/training-mode.js';
+import { GrandPrixMode } from './modes/grand-prix-mode.js';
+import { RaceLabMode } from './modes/race-lab-mode.js';
 
-/** Estado compartido y cambio entre modos (menú, carrera, entrenamiento). */
+/** Estado compartido y cambio entre modos (menú, contrarreloj, carrera y sus entrenamientos). */
 class App {
   constructor(stage, store) {
     this.stage = stage;
@@ -17,7 +19,13 @@ class App {
     this.duels = new Duels(store);
     this.tracks = new Map();
     this.selectTrack(preferences.get('track', 'valle'));
-    this.modes = { menu: new MenuMode(this), race: new RaceMode(this), train: new TrainingMode(this) };
+    this.modes = {
+      menu: new MenuMode(this),
+      race: new RaceMode(this), //          contrarreloj
+      train: new TrainingMode(this),
+      grandprix: new GrandPrixMode(this), // carrera con contacto
+      racelab: new RaceLabMode(this),
+    };
     this.mode = null;
   }
 
@@ -64,7 +72,7 @@ async function start() {
   addEventListener('keyup', (e) => app.mode.onKey(e, false));
   addEventListener('blur', () => app.mode.onBlur?.());
   // Si se ha retocado la física, los tiempos de las IAs guardadas se recalculan aquí.
-  for (const { id } of TRACK_DEFS) await app.duels.prepare(app.trackFor(id)).catch(console.warn);
+  for (const { id } of tracksFor(TIME_TRIAL)) await app.duels.prepare(app.trackFor(id)).catch(console.warn);
   app.go('menu');
 
   let last = performance.now();

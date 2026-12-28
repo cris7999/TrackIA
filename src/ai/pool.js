@@ -48,8 +48,9 @@ export class EvaluatorPool {
     while (this.workers.length > size) this.workers.pop().terminate();
   }
 
-  configure(trackDef, reward) {
-    this.config = { type: 'configure', trackDef, reward: { ...reward } };
+  /** @param discipline 'carrera' prepara a los workers para mangas en grupo (ver `racing/`) */
+  configure(trackDef, reward, discipline = 'contrarreloj') {
+    this.config = { type: 'configure', trackDef, discipline, reward: { ...reward } };
     for (const worker of this.workers) worker.post(this.config);
   }
 
@@ -69,6 +70,23 @@ export class EvaluatorPool {
     const results = new Float32Array(count * RESULT.STRIDE);
     for (const chunk of chunks) results.set(chunk.results, chunk.from * RESULT.STRIDE);
     return { results, chunks };
+  }
+
+  /**
+   * Mangas de la IA de carrera: todos los hilos reciben la población entera (compiten entre sí) y
+   * cada uno corre una parte de las mangas.
+   * @returns {Promise<Float32Array>} resultados de todas, en orden
+   */
+  async race(task, heats) {
+    const share = Math.ceil(heats / this.workers.length), jobs = [];
+    for (let w = 0, from = 0; from < heats; w++, from += share) {
+      jobs.push(this.#send(this.workers[w], { ...task, from, to: Math.min(from + share, heats) }, []));
+    }
+    const parts = (await Promise.all(jobs)).map((job) => job.results);
+    const results = new Float32Array(parts.reduce((n, part) => n + part.length, 0));
+    let at = 0;
+    for (const part of parts) { results.set(part, at); at += part.length; }
+    return results;
   }
 
   #send(worker, message, transfer) {

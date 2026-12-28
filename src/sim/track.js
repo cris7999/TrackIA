@@ -1,4 +1,4 @@
-import { PHYSICS, PHYSICS_VERSION, VEHICLE } from './config.js';
+import { CONTACT, PHYSICS, PHYSICS_VERSION, VEHICLE } from './config.js';
 
 const SAMPLE_SPACING = 2; // m entre muestras del eje
 const FINE_SPACING = 0.5; // m del trazado intermedio que se suaviza
@@ -196,6 +196,7 @@ export function buildTrack(def) {
     /** Identifica geometría + física: los tiempos solo son comparables si coincide. */
     hash: hashString(JSON.stringify([
       PHYSICS_VERSION, PHYSICS, VEHICLE, def.layout, def.unit, def.roadWidth, def.shoulder, def.checkpoints, def.banking ?? 0,
+      ...(def.mode === 'carrera' ? [CONTACT] : []),
     ])),
   };
 }

@@ -60,6 +60,7 @@ export class Car {
     this.steer = 0; //       volante suavizado, [-1, 1]
     this.steerAngle = 0; //  ángulo real de las ruedas delanteras
     this.drifting = false;
+    this.draft = 0; //       resistencia del aire que ahorra el rebufo, de 0 a 1; solo en carrera
     // Posición en el circuito
     this.h = 0; //           altura de la pista bajo el coche
     this.index = 0;
@@ -74,13 +75,17 @@ export class Car {
     this.off = false; //     ha salido por completo de la pista
   }
 
-  /** Coloca el coche parado sobre el eje, a distancia `s` de la salida, con los muelles en reposo. */
-  placeAt(s) {
+  /** Coloca el coche parado a `s` metros de la salida y `lateral` del eje, con los muelles en reposo. */
+  placeAt(s, lateral = 0) {
     const t = this.track;
     const k = (((s / t.spacing) % t.count) + t.count) % t.count;
     const i = Math.min(k | 0, t.count - 1);
     this.x = t.px[i] + t.dirX[i] * (k - i) * t.chord[i];
     this.y = t.py[i] + t.dirY[i] * (k - i) * t.chord[i];
+    if (lateral !== 0) {
+      this.x -= t.dirY[i] * lateral;
+      this.y += t.dirX[i] * lateral;
+    }
     this.heading = t.heading[i];
     this.vx = this.vy = this.yawRate = 0;
     this.forwardSpeed = this.sideSpeed = 0;
@@ -228,7 +233,7 @@ export class Car {
     const weight = P.gravity + terrain;
     let ax = forceX / V.mass - weight * slopeX;
     let ay = forceY / V.mass - weight * slopeY;
-    const drag = P.airDrag * Math.sqrt(speed2 + side * side);
+    const drag = P.airDrag * (1 - this.draft) * Math.sqrt(speed2 + side * side);
     ax -= drag * forward;
     ay -= drag * side;
     if (throttle === 0) ax -= P.rollingDrag * forward;
@@ -266,6 +271,9 @@ export class Car {
     const bodySlip = forward > 5 ? clamp(side / forward, -0.7, 0.7) : 0;
     this.steerAngle = clamp(this.steer * range + bodySlip * P.counterSteer, -P.maxSteerAngle, P.maxSteerAngle);
   }
+
+  /** Tras moverlo desde fuera (un contacto), vuelve a situarlo en la pista. */
+  relocate() { this.#project(); }
 
   /** Localiza el coche sobre el eje con una búsqueda local desde el tramo anterior: O(1). */
   #project() {

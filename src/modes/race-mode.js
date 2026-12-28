@@ -8,45 +8,20 @@ import { createControls } from '../sim/car.js';
 import { sectorEnds } from '../sim/lap.js';
 import { wrapAngle } from '../sim/track.js';
 import { Race } from '../sim/race.js';
-import { createPose } from '../sim/recording.js';
 import { createRecordedGhost, openGhost } from '../sim/ghost.js';
 import { buildTimeline, timeAt } from '../sim/timeline.js';
 import { recordId } from '../storage/store.js';
 import { ChaseCamera } from '../render/chase-camera.js';
-import { PlayerCar } from '../render/car-mesh.js';
+import { PLAYER_COLOR, PlayerCar } from '../render/car-mesh.js';
+import { createCarPose, mixPose, readPose, roughness } from '../render/car-pose.js';
 import { GhostCars, RECORD_COLOR } from '../render/ghost-cars.js';
 import { SkidMarks } from '../render/skid-marks.js';
 import { applyPose } from '../render/space.js';
 
 const COUNTDOWN = 1.5; // 3 · 2 · 1, medio segundo cada uno
-const PLAYER_COLOR = '#ff5a36';
 const MAX_STEPS = 6; // si un frame se atasca, el juego se ralentiza en vez de saltar
 
 const DELTA_INTERVAL = 0.1; // s entre refrescos del diferencial, para que se pueda leer
-
-const createCarPose = () => ({ ...createPose(), heave: 0 });
-
-/** Lee del coche todo lo que hace falta para dibujarlo. */
-function readPose(car, pose) {
-  pose.x = car.x; pose.y = car.y; pose.h = car.h;
-  pose.heading = car.heading;
-  pose.pitch = car.surfacePitch;
-  pose.roll = car.surfaceRoll;
-  pose.heave = car.heave;
-  pose.bodyPitch = car.relativePitch;
-  pose.bodyRoll = car.relativeRoll;
-}
-
-/** Fracción de ruedas sobre un piano o el arcén. */
-function roughness(car) {
-  let wheels = 0;
-  for (let w = 0; w < 4; w++) if (car.bump[w] !== 0) wheels++;
-  return wheels / 4;
-}
-
-function mixPose(a, b, t, out) {
-  for (const key in out) out[key] = a[key] + (b[key] - a[key]) * t;
-}
 
 /**
  * Carrera del jugador, con o sin fantasmas. El «objetivo» es el rival del diferencial en vivo: el
@@ -85,6 +60,7 @@ export class RaceMode {
 
     this.#setGhosts(ghosts);
     if (!ghosts.length && this.record) this.#targetRecord();
+    $('hud-key-return').textContent = 'último checkpoint';
     $('hud').hidden = false;
     this.restart();
   }

@@ -92,3 +92,24 @@ export const PHYSICS = Object.freeze({
   shoulderDrag: 0.75, //   1/s
   shoulderBumps: 0.012, // m de rugosidad
 });
+
+/**
+ * Contacto entre coches, muros y rebufo. Solo se usan en los circuitos de carrera: en contrarreloj
+ * el coche corre solo y nada de esto interviene (ni cambia la huella de sus tiempos).
+ */
+export const CONTACT = Object.freeze({
+  // Caja del chasis con ruedas y alerones, vista desde arriba
+  halfLength: 2.4, //      m
+  halfWidth: 1.16,
+  centerOffset: 0.19, //   m que el centro de la caja está por delante del centro de gravedad
+  restitution: 0.12, //    rebote; bajo = los coches se apoyan en vez de salir despedidos
+  friction: 0.12, //       roce entre carrocerías
+  yawFactor: 0.45, //      parte del giro que provoca un golpe: 1 = física pura, trompos fáciles
+  maxYawKick: 0.9, //      rad/s que puede añadir como mucho un golpe
+  wallMargin: 0.35, //     m de grosor del muro
+  wallRestitution: 0.15,
+  wallFriction: 0.1,
+  draftLength: 34, //      m de estela
+  draftWidth: 1.7, //      m a cada lado del eje del coche de delante
+  draftMax: 0.5, //        parte de la resistencia del aire que ahorra el rebufo pegado
+});

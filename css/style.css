@@ -105,6 +105,18 @@ button.quiet:hover { color: var(--text); background: var(--ink-2); }
 .picks .gap { text-align: right; color: var(--muted); }
 .load-list time { font-weight: 600; }
 
+.discipline { width: max-content; margin-bottom: 10px; }
+.discipline button { padding: 7px 18px; font-size: 20px; }
+.setup { display: grid; gap: 13px; }
+.setup .pace { margin-top: -9px; padding-left: 84px; font-size: 16px; }
+.setup .slider { margin-top: 0; }
+.setup .field { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; color: var(--muted); font-size: 17px; }
+.setup .segmented { background: var(--ink-2); justify-self: start; }
+.setup .segmented button { padding: 5px 11px; font-size: 17px; color: var(--text); }
+.setup .segmented button:hover { background: var(--ink-3); }
+.setup .segmented button[aria-checked="true"] { background: var(--text); color: var(--ink); }
+.setup select { font: inherit; color: var(--text); background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: 3px; padding: 5px 8px; min-width: 0; }
+
 /* --- HUD --- */
 #hud { text-shadow: 0 1px 3px rgb(22 32 58 / .55); }
 .hud-top { position: absolute; top: 18px; left: 0; right: 0; display: grid; justify-items: center; gap: 6px; }
@@ -122,6 +134,10 @@ button.quiet:hover { color: var(--text); background: var(--ink-2); }
 .hud-rivals li { display: grid; grid-template-columns: 6px 1fr auto; gap: 10px; background: var(--ink); padding: 5px 12px 5px 0; border-radius: 3px; overflow: hidden; }
 .hud-rivals i { background: var(--c); align-self: stretch; margin: -5px 0; }
 .hud-rivals b { font-weight: 600; }
+.racing .hud-rivals li { grid-template-columns: 6px 1.1em 1fr auto; }
+.racing .hud-rivals em { font-style: normal; font-weight: 700; text-align: right; }
+.racing .hud-rivals .you b, .racing .hud-rivals .you em { color: var(--flag); }
+.racing .sectors div { grid-template-columns: 1fr auto; }
 .hud-map { position: absolute; left: 20px; bottom: 20px; }
 .hud-map svg { width: 170px; height: 150px; overflow: visible; }
 .hud-map .track-line { stroke-width: 9; stroke: var(--ink); }
@@ -178,11 +194,15 @@ kbd { font: inherit; font-weight: 700; color: var(--flag); }
 .slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--flag); margin-top: 2px; }
 .reward { display: grid; gap: 7px; margin: 10px 0 6px; }
 .reward label { display: grid; grid-template-columns: 1fr 78px; gap: 10px; align-items: center; font-size: 17px; color: var(--muted); }
-.reward input, #save-name { background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: 3px; padding: 5px 8px; color: var(--text); min-width: 0; }
+.reward input, .save-form input { background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: 3px; padding: 5px 8px; color: var(--text); min-width: 0; }
 .lab footer { position: sticky; bottom: -18px; margin: auto -18px -18px; padding: 14px 18px; background: var(--ink); border-top: 1px solid var(--ink-3); display: grid; gap: 10px; }
 .lab footer .note:empty { display: none; }
 .lab footer button { padding: 8px 11px; font-size: 17px; }
-#save-form { flex-wrap: nowrap; } #save-name { flex: 1; }
+.save-form { flex-wrap: nowrap; } .save-form input { flex: 1; }
+.tiles .words { font-size: 22px; line-height: 1.45; }
+#lab-challenge { background: var(--ink); }
+#lab-challenge:hover { background: var(--ink-2); }
+#lab-toggle { min-width: 104px; }
 .load-list { display: grid; gap: 4px; max-height: 42vh; overflow-y: auto; scrollbar-width: thin; }
 .load-list li { display: flex; gap: 4px; }
 .load-list li > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; text-align: left; white-space: normal; background: var(--ink-2); }

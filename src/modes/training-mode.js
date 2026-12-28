@@ -6,6 +6,7 @@ import { openGhost } from '../sim/ghost.js';
 import { getTrackDef } from '../sim/tracks.js';
 import { DEFAULT_REWARD } from '../ai/fitness.js';
 import { ghostFromModel, isCompatible } from '../ai/model.js';
+import { isRaceModel } from '../ai/racing/race-model.js';
 import { EvaluatorPool, browserWorker } from '../ai/pool.js';
 import { Trainer } from '../ai/trainer.js';
 import { ChaseCamera } from '../render/chase-camera.js';
@@ -317,7 +318,7 @@ export class TrainingMode {
   #buildLoadList() {
     const { store, track } = this.app;
     const here = (m) => (isCompatible(m) ? 0 : 2) + (m.trackId === track.id ? 0 : 1);
-    const models = [...store.models].sort((a, b) => here(a) - here(b));
+    const models = store.models.filter((m) => !isRaceModel(m)).sort((a, b) => here(a) - here(b));
     if (!models.length) this.#note('No hay ninguna IA guardada todavía.');
     $('load-list').replaceChildren(...models.map((m) => {
       const usable = isCompatible(m);
