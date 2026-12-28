@@ -54,7 +54,7 @@ src/ui/, storage/    HUD, gráficas, teclado, guardado
 tools/train.mjs      Entrenamiento sin interfaz (Node, opcional)
 tests/               Pruebas (Node, opcional)
 data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito
-data/ghosts/         Tus récords
+data/ghosts/         Tus récords (bórralos para empezar sin tiempos)
 vendor/three/        Three.js
 ```
 
