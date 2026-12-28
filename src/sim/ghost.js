@@ -26,6 +26,7 @@ export function createRecordedGhost({ track, name, source, time, splits, data })
     source, // 'ai' | 'player'
     trackId: track.id,
     trackHash: track.hash,
+    vehicleId: track.vehicle.id,
     hz: RECORD_HZ,
     time,
     splits: Array.from(splits, (t) => +t.toFixed(4)),

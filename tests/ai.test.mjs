@@ -13,7 +13,7 @@ import { STRIDE } from '../src/sim/recording.js';
 import { History } from '../src/ai/history.js';
 import { nodeWorker } from '../tools/node-pool.mjs';
 
-const trackDef = TRACK_DEFS[0];
+const track = buildTrack(TRACK_DEFS[0]);
 
 async function withPool(size, fn) {
   const pool = new EvaluatorPool(nodeWorker, size);
@@ -21,7 +21,7 @@ async function withPool(size, fn) {
 }
 
 test('acabar siempre puntúa más que no acabar, y antes más que después', () => {
-  const track = buildTrack(trackDef), base = { shoulderTime: 0, jitter: 0 };
+  const base = { shoulderTime: 0, jitter: 0 };
   const limit = timeLimit(track, DEFAULT_REWARD);
   const almost = scoreRun({ ...base, progress: track.length * 0.999, finished: false, time: 15 }, track, DEFAULT_REWARD);
   const slow = scoreRun({ ...base, progress: track.length, finished: true, time: limit }, track, DEFAULT_REWARD);
@@ -31,7 +31,7 @@ test('acabar siempre puntúa más que no acabar, y antes más que después', () 
 
 test('el resultado no depende del número de hilos', async () => {
   const trainWith = (workers) => withPool(workers, async (pool) => {
-    const trainer = new Trainer({ trackDef, pool, populationSize: 60, seed: 7 });
+    const trainer = new Trainer({ track, pool, populationSize: 60, seed: 7 });
     let last;
     for (let i = 0; i < 6; i++) last = await trainer.runGeneration();
     return Array.from(last.results);
@@ -41,7 +41,7 @@ test('el resultado no depende del número de hilos', async () => {
 
 test('aprende a completar el circuito, y se guarda, carga y continúa', async () => {
   await withPool(4, async (pool) => {
-    const trainer = new Trainer({ trackDef, pool, populationSize: 300, seed: 1 });
+    const trainer = new Trainer({ track, pool, populationSize: 300, seed: 1 });
     let best = -Infinity;
     for (let i = 0; i < 80; i++) {
       const g = await trainer.runGeneration();
@@ -58,7 +58,7 @@ test('aprende a completar el circuito, y se guarda, carga y continúa', async ()
     assert.equal(trainer.toModel('En vuelo').elites, model.elites);
     await inFlight;
 
-    const resumed = new Trainer({ trackDef, pool, populationSize: 120, seed: 2, model });
+    const resumed = new Trainer({ track, pool, populationSize: 120, seed: 2, model });
     const next = await resumed.runGeneration();
     assert.equal(next.generation, model.generation + 1);
     assert.ok(next.bestFitness >= best - 1e-3, 'al cargar se pierde nivel');
@@ -68,8 +68,8 @@ test('aprende a completar el circuito, y se guarda, carga y continúa', async ()
     assert.equal((await resumed.runGeneration()).size, 300);
 
     // El fantasma guardado y el recalculado por la red son la misma vuelta.
-    const stored = ghostFromModel(model, trackDef);
-    const recomputed = ghostFromModel({ ...model, ghost: null }, trackDef);
+    const stored = ghostFromModel(model, track);
+    const recomputed = ghostFromModel({ ...model, ghost: null }, track);
     assert.equal(stored.time, recomputed.time);
     assert.equal(stored.data, recomputed.data);
 
@@ -78,15 +78,15 @@ test('aprende a completar el circuito, y se guarda, carga y continúa', async ()
     assert.equal(model.laps.at(-1).time, model.time);
     model.laps.forEach(({ time }, i) => {
       if (i) assert.ok(time < model.laps[i - 1].time);
-      assert.ok(Math.abs(ghostFromModel(model, trackDef, i).time - time) < 1e-3);
+      assert.ok(Math.abs(ghostFromModel(model, track, i).time - time) < 1e-3);
     });
-    retimeLaps(model, trackDef).forEach((lap, i) => assert.ok(Math.abs(lap.time - model.laps[i].time) < 1e-3));
+    retimeLaps(model, track).forEach((lap, i) => assert.ok(Math.abs(lap.time - model.laps[i].time) < 1e-3));
   });
 });
 
 test('las trayectorias empaquetadas coinciden con las muestras declaradas', async () => {
   await withPool(3, async (pool) => {
-    const trainer = new Trainer({ trackDef, pool, populationSize: 50, seed: 3 });
+    const trainer = new Trainer({ track, pool, populationSize: 50, seed: 3 });
     const { results, chunks } = await trainer.runGeneration({ record: true });
     for (const { from, count, poses } of chunks) {
       let samples = 0;
@@ -97,7 +97,6 @@ test('las trayectorias empaquetadas coinciden con las muestras declaradas', asyn
 });
 
 test('emparejamiento: elige la IA de tiempo más cercano y respeta el margen', () => {
-  const track = buildTrack(trackDef);
   const model = (id, times, extra = {}) => ({
     id, name: id, format: MODEL_FORMAT, shape: NET_SHAPE, trackId: track.id, trackHash: track.hash,
     laps: times.map((time, i) => ({ time, generation: (i + 1) * 10 })), ...extra,

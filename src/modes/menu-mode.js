@@ -2,14 +2,18 @@ import { $, h, segmented } from '../ui/dom.js';
 import { formatTime } from '../ui/format.js';
 import { MiniMap } from '../ui/minimap.js';
 import { GRID_RACE, TIME_TRIAL, tracksFor } from '../sim/tracks.js';
+import { CATEGORIES, vehiclesIn } from '../sim/vehicles.js';
 import { GhostCars, RECORD_COLOR } from '../render/ghost-cars.js';
 import { preferences } from '../storage/store.js';
 import { RaceSetup } from './race-setup.js';
 import { RivalPicker } from './rival-picker.js';
 
+const DRIVES = { FWD: 'Delantera', RWD: 'Trasera' };
+
 /**
  * Menú principal. Primero la modalidad (contrarreloj o carrera), que decide qué circuitos y qué
- * opciones se enseñan. De fondo rueda la mejor IA guardada.
+ * opciones se enseñan, y el coche, que decide contra qué tiempos y qué IAs se corre. De fondo rueda la
+ * mejor IA guardada con ese coche.
  */
 export class MenuMode {
   constructor(app) {
@@ -21,6 +25,7 @@ export class MenuMode {
     this.setup = new RaceSetup(app, (options) => app.go('grandprix', options));
     $('setup-train').onclick = () => app.go('racelab');
     this.selectDiscipline = segmented($('discipline'), [[TIME_TRIAL, 'Contrarreloj'], [GRID_RACE, 'Carrera']], (mode) => this.#changeDiscipline(mode));
+    this.selectCategory = segmented($('category'), CATEGORIES, (category) => this.#changeCar(this.#lastCar(category)));
     for (const button of $('mode-list').children) {
       button.onclick = () => {
         if (button.dataset.mode === 'rivals') this.#showRivals(true);
@@ -75,11 +80,36 @@ export class MenuMode {
     this.#loadShowcase();
   }
 
+  /** Último coche usado de una categoría, para volver a él al cambiar de una a otra. */
+  #lastCar(category) {
+    const cars = vehiclesIn(category), last = preferences.get(`vehicle/${category}`, null);
+    return cars.find((v) => v.id === last) ?? cars[0];
+  }
+
+  #changeCar(vehicle) {
+    if (vehicle.id === this.app.vehicle.id) return;
+    this.app.selectVehicle(vehicle.id);
+    this.#showRivals(false);
+    this.#buildCircuits();
+    this.#loadShowcase();
+  }
+
+  /** Categoría y, si en ella hay dónde elegir, tracción. */
+  #showGarage() {
+    const { vehicle } = this.app, cars = vehiclesIn(vehicle.category);
+    preferences.set(`vehicle/${vehicle.category}`, vehicle.id);
+    this.selectCategory(vehicle.category);
+    $('drive').hidden = cars.length < 2;
+    segmented($('drive'), cars.map((v) => [v.id, DRIVES[v.drive]]), (id) => this.#changeCar(cars.find((v) => v.id === id)))(vehicle.id);
+    $('car-note').textContent = vehicle.blurb;
+  }
+
   /** Enseña el panel de rivales fantasma, o las opciones propias de la modalidad. */
   #showRivals(show) {
     const racing = this.discipline === GRID_RACE;
     this.selectDiscipline(this.discipline);
-    $('discipline').hidden = show;
+    $('discipline').hidden = $('garage').hidden = show;
+    this.#showGarage();
     $('rivals').hidden = !show;
     $('mode-list').hidden = show || racing;
     $('race-setup').hidden = !racing;
@@ -128,7 +158,7 @@ export class MenuMode {
     try {
       const ghost = await app.duels.lapGhost(app.track, best);
       if (token !== this.showcaseToken) return;
-      this.showcase = new GhostCars(app.stage.scene, [{ ...ghost, color: RECORD_COLOR }]);
+      this.showcase = new GhostCars(app.stage.scene, [{ ...ghost, color: RECORD_COLOR }], app.vehicle);
       this.showcaseTime = 0;
       this.showcase.cars[0].mesh.scale.setScalar(2.2); // se ve de lejos
     } catch (error) {

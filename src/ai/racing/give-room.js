@@ -1,4 +1,3 @@
-import { CONTACT } from '../../sim/config.js';
 import { lateralSpeed } from '../../sim/grand-prix.js';
 
 /**
@@ -7,7 +6,7 @@ import { lateralSpeed } from '../../sim/grand-prix.js';
  * los sensores, el piloto (que lo cumple siempre, diga lo que diga su red) y el árbitro que lo entrena.
  */
 export const ROOM = Object.freeze({
-  margin: 1.6, //     m de aire entre costados que se respetan
+  margin: 2.4, //     m de aire entre costados que se respetan
   noseReach: 7, //    m entre el morro de quien ataca y la zaga: desde aquí el carril ya es suyo
   noseTime: 1.2, //   s de antelación: se suma lo que va a recortar en este tiempo
   noseMax: 22, //     m como mucho entre morro y zaga
@@ -21,10 +20,9 @@ export const ROOM = Object.freeze({
   lift: 0.35, //      gas que suelta por cada m/s que el volante no logra evitar
   hold: 0.89, //      fracción del ritmo de referencia que permite no abrirse con alguien por fuera
   beside: 5, //       m de aire a partir de los que ya no hace falta contenerse en la curva
-  follow: 9, //       m/s² de frenada necesaria para no alcanzar a quien va delante a partir de la que frena
+  follow: 6, //       m/s² de frenada necesaria para no alcanzar a quien va delante a partir de la que frena
 });
 
-const CAR_LENGTH = CONTACT.halfLength * 2, CAR_WIDTH = CONTACT.halfWidth * 2;
 const ANTICIPATION = 0.2; // s: el coche tarda en responder, se actúa sobre lo que hará
 
 /**
@@ -32,11 +30,11 @@ const ANTICIPATION = 0.2; // s: el coche tarda en responder, se actúa sobre lo 
  * medias, viene por detrás en otro carril y va a asomar: crece según se acerca.
  */
 export function claim(race, me, j) {
-  const gap = race.gap(me, j), a = race.cars[me], b = race.cars[j];
-  if (Math.abs(gap) < CAR_LENGTH + 0.3) return 1;
+  const { carLength } = race, gap = race.gap(me, j), a = race.cars[me], b = race.cars[j];
+  if (Math.abs(gap) < carLength + 0.3) return 1;
   if (Math.abs(b.offset - a.offset) < ROOM.lane) return 0;
   // Vale en los dos sentidos: ni cerrarse sobre quien llega ni meterse en la zaga de quien va delante.
-  const distance = Math.abs(gap) - CAR_LENGTH, closing = (b.forwardSpeed - a.forwardSpeed) * (gap > 0 ? -1 : 1);
+  const distance = Math.abs(gap) - carLength, closing = (b.forwardSpeed - a.forwardSpeed) * (gap > 0 ? -1 : 1);
   let reach = ROOM.rejoin;
   if (closing > 0) reach = gap < 0 ? Math.min(ROOM.noseReach + closing * ROOM.noseTime, ROOM.noseMax) : ROOM.rejoin + closing * ROOM.tailTime;
   return distance < reach ? 1 - (0.7 * distance) / reach : 0;
@@ -46,11 +44,11 @@ export function claim(race, me, j) {
 export function intrusion(race, me, j, right, anticipation = 0) {
   const a = race.cars[me], b = race.cars[j], across = b.offset - a.offset, side = across > 0 ? 1 : -1;
   const other = side * lateralSpeed(b);
-  const room = Math.abs(across) - CAR_WIDTH - ROOM.margin + Math.min(other, 0) * 0.3;
+  const room = Math.abs(across) - race.carWidth - ROOM.margin + Math.min(other, 0) * 0.3;
   // Lo más deprisa que puede acercarse y aún pararse a la distancia de respeto
   let allowed = (room > 0 ? Math.sqrt(2 * ROOM.brake * room) : room) + Math.max(other, 0);
   // Solo hay que apartarse de quien ya está al lado, y si queda pista para hacerlo.
-  const free = race.track.halfRoad + side * a.offset - CONTACT.halfWidth;
+  const free = race.track.halfRoad + side * a.offset - race.carWidth / 2;
   if (right < 1 || free < 0.5) allowed = Math.max(allowed, 0);
   const swing = anticipation * a.forwardSpeed * (a.yawRate - a.forwardSpeed * race.track.curvature[a.index]);
   return side * (lateralSpeed(a) + swing) - allowed;
@@ -58,14 +56,14 @@ export function intrusion(race, me, j, right, anticipation = 0) {
 
 /** Frena si, de seguir así, va a alcanzar al coche que tiene delante en su misma línea. */
 function follow(race, me, j, controls) {
-  const distance = race.gap(me, j) - CAR_LENGTH, a = race.cars[me], b = race.cars[j];
-  if (distance < -1 || distance > 40 || Math.abs(b.offset - a.offset) > CAR_WIDTH + 0.2) return;
+  const distance = race.gap(me, j) - race.carLength, a = race.cars[me], b = race.cars[j];
+  if (distance < -1 || distance > 40 || Math.abs(b.offset - a.offset) > race.carWidth + 0.2) return;
   const closing = a.forwardSpeed - b.forwardSpeed;
   if (closing <= 0) return;
   const needed = (closing * closing) / (2 * Math.max(distance - 0.8, 0.4));
   if (needed < ROOM.follow) return;
   controls.throttle = 0;
-  controls.brake = Math.max(controls.brake, Math.min(needed / 30, 0.9));
+  controls.brake = Math.max(controls.brake, Math.min(needed / (0.8 * a.vehicle.brakeAccel), 0.9));
 }
 
 /**
@@ -74,7 +72,7 @@ function follow(race, me, j, controls) {
  */
 function holdLine(race, me, j, controls, pace) {
   const { track } = race, a = race.cars[me], across = race.cars[j].offset - a.offset;
-  if (Math.abs(across) - CAR_WIDTH > ROOM.beside) return;
+  if (Math.abs(across) - race.carWidth > ROOM.beside) return;
   const at = (a.index + Math.round((a.forwardSpeed * 0.25) / track.spacing)) % track.count, turn = track.curvature[at];
   if (Math.abs(turn) < 0.004 || turn * across > 0) return; // recta, o el otro va por dentro
   const extra = a.forwardSpeed - pace[at] * ROOM.hold * Math.sqrt(Math.max(1 - turn * a.offset, 0.3));

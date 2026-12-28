@@ -114,7 +114,7 @@ export class RaceEvaluator {
     const slots = shuffle(race.size, rng).sort((a, b) => (b >= chasers) - (a >= chasers));
     if (round % 2 === 0) { race.reset(slots); return; }
     race.clear();
-    const { pace } = crew.driver.pace, start = rng.uniform() * this.track.length;
+    const { pace } = crew.drivers[0].pace, start = rng.uniform() * this.track.length;
     let at = start;
     for (const i of slots) {
       const lateral = (rng.uniform() - 0.5) * (this.track.halfRoad * 1.4);

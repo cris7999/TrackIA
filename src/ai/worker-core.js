@@ -1,4 +1,5 @@
 import { buildTrack } from '../sim/track.js';
+import { getVehicle } from '../sim/vehicles.js';
 import { Evaluator } from './evaluator.js';
 import { RaceEvaluator } from './racing/race-evaluator.js';
 
@@ -7,7 +8,7 @@ export function createWorkerHandler(reply) {
   let evaluator = null;
   return (message) => {
     if (message.type === 'configure') {
-      const track = buildTrack(message.trackDef);
+      const track = buildTrack(message.trackDef, getVehicle(message.vehicleId));
       evaluator = message.discipline === 'carrera' ? new RaceEvaluator(track, message) : new Evaluator(track, message.reward);
       return;
     }

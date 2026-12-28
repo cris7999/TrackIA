@@ -1,7 +1,7 @@
-import { isCompatible } from './model.js';
+import { belongsTo, isCompatible } from './model.js';
 
 /**
- * Todas las vueltas de IA conocidas en un circuito, de la más rápida a la más lenta.
+ * Todas las vueltas de IA conocidas en un circuito con un mismo coche, de la más rápida a la más lenta.
  * @param models modelos ligeros (los de las listas)
  * @param retimed Map id → vueltas recalculadas, para modelos cuyos tiempos son de otra física
  * @returns {{modelId:string, lap:number, name:string, generation:number, time:number}[]}
@@ -9,7 +9,7 @@ import { isCompatible } from './model.js';
 export function collectLaps(models, track, retimed = new Map()) {
   const entries = [];
   for (const model of models) {
-    if (model.trackId !== track.id || !isCompatible(model)) continue;
+    if (!belongsTo(model, track) || !isCompatible(model)) continue;
     const laps = model.trackHash === track.hash ? model.laps : retimed.get(model.id) ?? [];
     laps.forEach(({ generation, time }, lap) => {
       const final = lap === laps.length - 1;
@@ -23,7 +23,7 @@ export function collectLaps(models, track, retimed = new Map()) {
 
 /** Modelos cuyos tiempos hay que recalcular antes de poder compararlos. */
 export const staleModels = (models, track) =>
-  models.filter((m) => m.trackId === track.id && isCompatible(m) && m.trackHash !== track.hash);
+  models.filter((m) => belongsTo(m, track) && isCompatible(m) && m.trackHash !== track.hash);
 
 /** Vueltas a menos de `margin` segundos de `time`, de la más parecida a la menos. */
 export function closestLaps(laps, time, margin = Infinity) {

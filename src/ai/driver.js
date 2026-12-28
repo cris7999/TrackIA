@@ -1,6 +1,5 @@
 import { Network, genomeSize } from './network.js';
-import { PHYSICS, VEHICLE } from '../sim/config.js';
-import { CORNERING_GRIP } from '../sim/tire.js';
+import { WORLD } from '../sim/config.js';
 import { wrapAngle } from '../sim/track.js';
 
 /** La IA decide cada N ticks (20 veces por segundo). */
@@ -24,12 +23,6 @@ const BANK_AHEAD = 15;
 export const NET_SHAPE = [STATE_INPUTS + BANDS.length - 1, 16, 3];
 export const GENOME_SIZE = genomeSize(NET_SHAPE);
 
-const INVERSE_WEIGHT = 1 / (VEHICLE.mass * PHYSICS.gravity);
-/** Punta real: donde la resistencia del aire iguala al motor. */
-export const TOP_SPEED = (() => {
-  const { engineAccel, maxSpeed, airDrag } = PHYSICS, fade = engineAccel / maxSpeed;
-  return airDrag > 0 ? (Math.sqrt(fade * fade + 4 * airDrag * engineAccel) - fade) / (2 * airDrag) : maxSpeed;
-})();
 const squash = (x) => x / (1 + Math.abs(x)); // un trompo no debe saturar la red
 
 /**
@@ -38,17 +31,16 @@ const squash = (x) => x / (1 + Math.abs(x)); // un trompo no debe saturar la red
  * ir más rápido abriendo la trazada), pero sin ella muchas poblaciones tardan muchísimo más
  * en descubrir que hay que frenar antes de una horquilla.
  */
-function buildPaceNotes(track) {
-  const { count, curvature, bank, spacing } = track;
-  const braking = 22; // m/s² de frenada cómoda
+function buildPaceNotes(track, { corneringGrip, downforce, topSpeed }) {
+  const { count, curvature, bank, spacing } = track, { gravity } = WORLD;
+  const braking = 0.8 * corneringGrip * gravity; // m/s² de frenada cómoda
   const pace = new Float64Array(count);
-  const { gravity, downforce } = PHYSICS;
   for (let i = 0; i < count; i++) {
     // v² · curvatura = agarre a esa velocidad. Lo aumentan la carga aerodinámica y el peralte, que
     // empuja hacia dentro y además aprieta el coche contra el suelo.
-    const turn = Math.abs(curvature[i]), tilt = Math.abs(bank[i]), hold = CORNERING_GRIP + tilt;
-    const demand = turn * (1 - tilt * hold) - CORNERING_GRIP * downforce;
-    pace[i] = demand > 0 ? Math.min(TOP_SPEED, Math.sqrt((hold * gravity) / demand)) : TOP_SPEED;
+    const turn = Math.abs(curvature[i]), tilt = Math.abs(bank[i]), hold = corneringGrip + tilt;
+    const demand = turn * (1 - tilt * hold) - corneringGrip * downforce;
+    pace[i] = demand > 0 ? Math.min(topSpeed, Math.sqrt((hold * gravity) / demand)) : topSpeed;
   }
   for (let pass = 0; pass < 2; pass++) { // dos pasadas: el circuito es cerrado
     for (let i = count - 1; i >= 0; i--) {
@@ -61,10 +53,12 @@ function buildPaceNotes(track) {
 
 /** Conecta un coche con una red: sensores de entrada y mandos de salida. */
 export class Driver {
-  constructor(track) {
+  /** @param vehicle ficha del coche: de ella salen el peso y las velocidades orientativas */
+  constructor(track, vehicle = track.vehicle) {
     this.track = track;
+    this.inverseWeight = 1 / (vehicle.mass * WORLD.gravity);
     this.net = new Network(NET_SHAPE);
-    this.pace = buildPaceNotes(track);
+    this.pace = buildPaceNotes(track, vehicle);
     this.bankAhead = Math.round(BANK_AHEAD / track.spacing);
     this.bandIndex = BANDS.map((d) => Math.round(d / track.spacing));
   }
@@ -86,8 +80,8 @@ export class Driver {
     // Neumáticos: cuánto margen queda delante (subviraje) y detrás (sobreviraje)
     input[3] = squash((car.wheelSlip[0] + car.wheelSlip[1]) / 2);
     input[4] = squash((car.wheelSlip[2] + car.wheelSlip[3]) / 2);
-    input[5] = load * INVERSE_WEIGHT - 1; // coche ligero en las crestas, pesado en las vaguadas
-    input[6] = squash((car.wheelSpin[0] + car.wheelSpin[1]) * 5); // bloqueo delantero
+    input[5] = load * this.inverseWeight - 1; // coche ligero en las crestas, pesado en las vaguadas
+    input[6] = squash((car.wheelSpin[0] + car.wheelSpin[1]) * 5); // bloqueo delantero, o patinaje si tira de delante
     input[7] = squash((car.wheelSpin[2] + car.wheelSpin[3]) * 5); // bloqueo o patinaje trasero
     // Posición y mandos
     input[OFFSET_INPUT] = car.offset / track.halfRoad;

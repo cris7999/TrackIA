@@ -19,6 +19,7 @@ export function createRaceModel({ name, track, reward, generation, phase, histor
     name,
     trackId: track.id,
     trackHash: track.hash,
+    vehicleId: track.vehicle.id,
     shape: SHAPE,
     generation,
     phase,

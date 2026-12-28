@@ -12,11 +12,11 @@ const COLORS = { leader: new THREE.Color('#ffd23f'), racing: new THREE.Color('#e
  * (carrocerías y ruedas): cientos de coches en dos draw calls y sin física en el hilo principal.
  */
 export class Swarm {
-  constructor(scene, capacity) {
+  constructor(scene, capacity, vehicle) {
     this.capacity = capacity;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.bodies = this.#instances(scene, createBodyGeometry());
-    this.wheels = this.#instances(scene, createWheelSetGeometry());
+    this.bodies = this.#instances(scene, createBodyGeometry(vehicle));
+    this.wheels = this.#instances(scene, createWheelSetGeometry(vehicle));
     this.tilt = new THREE.Object3D();
     this.dummy = new THREE.Object3D();
     this.pose = createPose();

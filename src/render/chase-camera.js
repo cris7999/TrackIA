@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { wrapAngle } from '../sim/track.js';
+import { eyeOf } from './car-mesh.js';
 
 const VIEWS = [
   { back: 8.6, up: 3.5, look: 6, lookUp: 1.1, damping: 7, lean: 0.5 },
   { back: 13, up: 5.2, look: 8, lookUp: 0.6, damping: 5, lean: 0.35 },
-  { back: -0.35, up: 1.25, look: 12, lookUp: 1.0, damping: 40, lean: 1 },
+  { onBoard: true, look: 12, lookUp: 1.0, damping: 40, lean: 1 }, // a bordo: cada coche tiene su sitio
 ];
 
 const SHAKE = 0.035; // m de vibración con las cuatro ruedas sobre un piano, a fondo
@@ -18,11 +19,15 @@ export class ChaseCamera {
     this.time = 0;
     this.rumble = 0;
     this.target = new THREE.Vector3();
+    this.eye = { forward: 0, up: 1.2 };
     this.cut();
   }
 
   /** El próximo `follow` coloca la cámara de golpe (reinicios, cambio de objetivo). */
   cut() { this.fresh = true; }
+
+  /** Coche al que sigue: decide desde dónde se ve a bordo. */
+  setCar(vehicle) { this.eye = eyeOf(vehicle); }
 
   nextView() {
     this.view = (this.view + 1) % VIEWS.length;
@@ -32,6 +37,7 @@ export class ChaseCamera {
   /** @param rumble ruedas sobre superficie rugosa, de 0 a 1 */
   follow(pose, speed, dt, rumble = 0) {
     const v = VIEWS[this.view], camera = this.stage.camera;
+    const back = v.onBoard ? -this.eye.forward : v.back, up = v.onBoard ? this.eye.up : v.up;
     if (this.fresh) {
       this.yaw = pose.heading;
       this.height = pose.h;
@@ -46,7 +52,7 @@ export class ChaseCamera {
     this.fresh = false;
 
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    camera.position.set(pose.x - c * v.back, this.height + v.up, -(pose.y - s * v.back));
+    camera.position.set(pose.x - c * back, this.height + up, -(pose.y - s * back));
     this.target.set(pose.x + c * v.look, this.height + v.lookUp, -(pose.y + s * v.look));
     camera.lookAt(this.target);
     camera.rotateZ(-this.roll * v.lean); // se inclina con el peralte

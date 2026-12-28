@@ -49,8 +49,8 @@ export class EvaluatorPool {
   }
 
   /** @param discipline 'carrera' prepara a los workers para mangas en grupo (ver `racing/`) */
-  configure(trackDef, reward, discipline = 'contrarreloj') {
-    this.config = { type: 'configure', trackDef, discipline, reward: { ...reward } };
+  configure(track, reward, discipline = 'contrarreloj') {
+    this.config = { type: 'configure', trackDef: track.def, vehicleId: track.vehicle.id, discipline, reward: { ...reward } };
     for (const worker of this.workers) worker.post(this.config);
   }
 

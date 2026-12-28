@@ -6,6 +6,9 @@ Carreras 3D arcade con IAs que aprenden a conducir por neuroevolución. Dos moda
 - **Carrera:** parrilla, vueltas y contacto real contra hasta siete IAs entrenadas para competir en
   grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho. Sin fantasmas.
 
+En las dos se elige coche: **F1** o **Turismo**, y el turismo con tracción **delantera** o **trasera**. Cada
+uno tiene su física, sus récords, sus fantasmas y sus IAs.
+
 ## Arrancar
 
 Solo hace falta Python 3 y un navegador con WebGL 2. No hay que instalar ni compilar nada:
@@ -46,11 +49,13 @@ bucle de física para simular miles de vueltas aceleradas.
 server.py            Servidor local: archivos estáticos + guardado en data/
 index.html, css/     Interfaz
 src/sim/             Simulación, sin DOM ni Three.js
-  config.js            Todos los parámetros del coche
+  vehicles.js          Los coches: una ficha de números por cada uno
+  config.js            Lo común a todos: gravedad, pianos, choques
   tracks.js            Circuitos y modalidad de cada uno (`mode`)
   car.js, tire.js      Modelo de 4 ruedas: suspensión, carga y neumáticos
   race.js, lap.js      Contrarreloj: una vuelta de un coche
-  grand-prix.js        Carrera: parrilla, vueltas, clasificación, rebufo y culpa de cada toque
+  grand-prix.js        Carrera: parrilla, vueltas, clasificación y culpa de cada toque
+  slipstream.js        Rebufo y aire sucio
   contact.js           Choques entre coches y contra los muros
   timeline.js          Tiempo de un fantasma en cada punto de la pista (diferencial en vivo)
 src/ai/              Red, algoritmo genético, recompensa, workers; sin DOM ni Three.js
@@ -62,64 +67,110 @@ src/modes/           Menú y pantallas. Contrarreloj: rival-picker, race-mode, t
 src/ui/, storage/    HUD, gráficas, teclado, guardado
 tools/train.mjs      Entrenamiento sin interfaz (Node, opcional)
 tests/               Pruebas (Node, opcional)
-data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito de contrarreloj y una parrilla por cada uno de carrera
+data/models/         IAs guardadas, un JSON por IA; por cada coche vienen tres por circuito de contrarreloj y una parrilla por cada uno de carrera
 data/ghosts/         Tus récords (bórralos para empezar sin tiempos)
 vendor/three/        Three.js
 ```
 
-## Física del coche
+## Los coches
+
+| | F1 | Turismo FWD | Turismo RWD |
+|---|---|---|---|
+| Peso | 760 kg | 1250 kg | 1250 kg |
+| Peso delante / detrás | 46 / 54 % | 59 / 41 % | 50 / 50 % |
+| Altura del centro de gravedad | 0,24 m | 0,42 m | 0,42 m |
+| Tracción | trasera | delantera | trasera |
+| Reparto de frenada, delante | 64 % | 74 % | 68 % |
+| Carga aerodinámica a 180 km/h | +63 % del peso | +9 % | +9 % |
+| Muelle por rueda | 52 000 N/m | 26 000 N/m | 26 000 N/m |
+| Barra estabilizadora, del. / tras. | 8000 / 9000 | 5000 / 12 000 | 7000 / 8000 |
+| Agarre (`grip`), y extra atrás | 1,95 · ×1,11 | 1,8 · ×1,06 | 1,75 · ×1 |
+| Agarre que queda al deslizar | 76 % | 88 % | 88 % |
+| Agarre lateral que gasta el gas a fondo (`driveLoss`) | 90 % | 85 % | 85 % |
+| Autoblocante (`diffLock`) | 0,8 | 0 | 0,5 |
+| Control de tracción | 50 % | 30 % | 10 % |
+| 0–180 km/h y punta | 3,4 s · 278 km/h | 6,5 s · 210 km/h | 5,0 s · 215 km/h |
+
+- **F1:** en rápidas la carga aerodinámica casi dobla el agarre; en lentas no hay ayuda. Por debajo de unos
+  130 km/h, mantener el gas con el volante girado cruza el coche unos 30° en medio segundo largo. Por encima de
+  180, aguanta a fondo.
+- **Turismo FWD:** el mismo neumático gira y empuja. A fondo en plena curva gira entre un 20 y un 30 % menos
+  y se va de morro, pero nunca se cruza. Levanta el pie y vuelve a entrar. Al patinar, el volante tira un poco.
+- **Turismo RWD:** el gas también lo cruza en curvas lentas y medias, pero menos (unos 20°) y más despacio. Con
+  medio gas solo se insinúa.
+
+**Para corregir un derrape:** suelta el gas y gira hacia donde se va la trasera. **Para que no llegue:** da toques
+cortos al gas a la salida de la curva; la tecla tarda 0,6 s en llegar a fondo.
+
+Los turismos se inclinan unos 5° en curva y hunden 4° el morro al frenar; el F1, alrededor de uno.
+
+## Física
 
 Cuatro ruedas con muelle y amortiguador independientes, a 60 pasos por segundo. Cada rueda consulta
 la altura de la pista bajo ella; su compresión da la carga, la carga da el agarre y el agarre, las
-fuerzas. El cabeceo, el balanceo y la transferencia de pesos salen de ahí, no son animaciones.
+fuerzas. El cabeceo, el balanceo y la transferencia de pesos salen de ahí, no son animaciones. El código es el
+mismo para todos los coches, sin casos especiales: lo que los distingue son los números de su ficha.
 
+- **Círculo de fricción:** lo que una rueda gasta en acelerar o frenar ya no lo tiene para sujetar el coche. En un
+  tracción trasera, el autoblocante manda el par a la rueda exterior, que es la que aguanta la curva: por eso el gas suelta la trasera.
 - **Neumáticos:** frenar o acelerar gasta agarre lateral. Si pides más de lo que aguantan, bloquean o
-  patinan en unas décimas y pierden hasta un 35 % de agarre. Clavar el freno a 145 km/h alarga la
-  frenada un 12 % y casi anula la dirección: suelta la tecla un instante y vuelve a pisar. Hay un ABS y
-  un control de tracción suaves que evitan la mitad del deslizamiento.
+  patinan en unas décimas y pierden hasta un 35 % de agarre (28 % en los turismos). Clavar el freno a 145 km/h
+  alarga la frenada del F1 un 13 % y casi anula la dirección: suelta la tecla un instante y vuelve a pisar.
 - **Equilibrio:** una rueda sobrecargada rinde menos, así que el eje que más peso transfiere pierde
   agarre antes. Soltar gas o frenar un poco dentro de la curva hace rotar el coche.
 - **Pista:** las curvas entran y salen de forma progresiva y levantan el lado exterior, lo que empuja el
   coche hacia dentro y lo aprieta contra el suelo.
 - **Pianos:** el borde pintado de las curvas se levanta 4 cm y tiene resaltes. La rueda que lo pisa
-  pierde un 10 % de agarre y vibra: atajar por dentro compensa, apoyarse en el de fuera a fondo, no.
-- **Aire:** la resistencia crece con el cuadrado de la velocidad. Fija la punta en unos 247 km/h y hace
-  que soltar gas retenga mucho en rápidas y casi nada en lentas. La carga aerodinámica cae algo más
-  sobre el eje trasero, que se asienta con la velocidad.
+  pierde un 10 % de agarre y vibra.
+- **Aire:** la resistencia crece con el cuadrado de la velocidad: fija la punta y hace que soltar gas
+  retenga mucho en rápidas y casi nada en lentas.
+- **Teclado:** el gas y el freno suben en unas décimas, así que los toques cortos dosifican.
 
-Todo se ajusta en `src/sim/config.js`. Recarga la página después de guardar.
+### Ajustar un coche
 
-| Si lo notas… | Parámetro (valor actual) | Prueba |
-|---|---|---|
-| Duro, seco | `springRate` (23000) | 18000–20000, con `suspensionTravel` 0.28 |
-| Blando, barco | `springRate` (23000) | 30000–36000 |
-| Rebota tras los baches | `damperRebound` (2900), `damperBump` (2100) | 3800 y 2700 |
-| Se inclina demasiado | `antiRollFront` (3500), `antiRollRear` (7000) | súbelas juntas: 6000 y 11000 |
-| Resbaladizo en general | `grip` (2.13) | 2.25–2.4 |
-| Se va recto (subvira) | `antiRollRear` (7000) | 10000–12000 |
-| La trasera se va al soltar gas o frenar | `antiRollFront` (3500), `rearGripBonus` (1.1) | 9000 o 1.16 |
-| El freno bloquea demasiado | `brakeAssist` (0.5) | 0.8 |
-| Quieres más reto al frenar | `brakeAssist` (0.5) | 0 |
-| Pierde tracción al salir de curvas lentas | `tractionAssist` (0.5) | 0.8 |
-| El freno de mano derrapa poco | `handbrakeGrip` (0.62) | 0.5 |
-| La trasera baila en curvas rápidas | `aeroFront` (0.42) | 0.35 |
-| Corre poco en recta | `airDrag` (0.0014) | 0.001 (punta de 263 km/h) |
-| Los pianos sacuden demasiado o poco | `kerbBumps` (0.01), `kerbRise` (0.04) | 0.005 y 0.02, o 0.015 y 0.06 |
-| Los pianos resbalan demasiado | `kerbGrip` (0.9) | 0.97 |
-| Trompos al derrapar | `spinAssist` (22), `counterSteer` (0.45) | 35 y 0.6 |
+Cada coche es una tabla de `src/sim/vehicles.js`. `TOURING` es la base de los dos turismos y `TOURING_FWD`
+y `TOURING_RWD` solo listan lo que cambia. Los pianos se ajustan en `WORLD` (`src/sim/config.js`). Recarga la página después de guardar.
 
-Cambia un valor cada vez, un 10–20 %. Al cambiar la física, los récords hechos con la anterior dejan
-de ser comparables: se ocultan, pero no se borran, y vuelven si restauras los valores. Los tiempos de
-las IAs se recalculan solos; si alguna ya no llega a meta, cárgala y entrénala un poco más.
+| Si lo notas… | Parámetro | F1 | FWD | RWD | Prueba |
+|---|---|---|---|---|---|
+| Resbaladizo en general | `grip` | 1.95 | 1.8 | 1.75 | +0.1 |
+| **Más o menos nervio con el gas** | `tractionAssist` | 0.5 | 0.3 | 0.1 | −0.15 más nervio, +0.15 menos |
+| | `rearGripBonus` | 1.11 | 1.06 | 1 | −0.03 más nervio, +0.03 menos |
+| | `driveLoss` | 0.9 | 0.85 | 0.85 | 0.95 o 0.7 |
+| | `diffLock` | 0.8 | 0 | 0.5 | 0 = casi no se cruza con gas |
+| | `torqueCurve` | 1 | 1 | 1.5 | más alto = más empuje a media velocidad |
+| Cuesta corregir el derrape | `counterSteer`, `spinAngle` | 0.5, 0.32 | 0.45, 0.5 | 0.65, 0.3 | más y menos, respectivamente |
+| El gas del teclado va brusco o lento | `GAS_BITE`, `GAS_PRESS` (`src/ui/input.js`) | 0.4, 1 | | | 0.3 y 0.8, o 0.5 y 1.5 |
+| Se pierde de golpe | `slideGrip`, `peakSlip` | 0.76, 0.13 | 0.88, 0.18 | 0.88, 0.18 | súbelos |
+| Se va de morro con gas (FWD) | `driveLoss` | | 0.85 | | 0.7 |
+| Se va de morro sin gas | `antiRollRear` | 9000 | 12000 | 8000 | +3000 |
+| El volante tira al patinar | `torqueSteer` | 0 | 0.03 | 0 | 0.01, o 0 para quitarlo |
+| Se inclina mucho o poco | `springRate`, `gravityHeight` | 52000, 0.24 | 26000, 0.42 | 26000, 0.42 | ±20 % |
+| Rebota tras los baches | `damperRebound` | 4300 | 3200 | 3200 | +30 % |
+| Dirección nerviosa o perezosa | `steerRate` | 8 | 5 | 5 | ±2 |
+| Poco apoyo en rápidas | `downforce` | 0.0035 | 0.0005 | 0.0005 | +20 % |
+| La trasera baila en rápidas | `aeroFront` | 0.42 | 0.3 | 0.3 | −0.06 |
+| Corre poco en recta | `airDrag`, `maxSpeed` | 0.0014, 112 | 0.0016, 88 | 0.0016, 80 | baja el aire o sube la punta |
+| El freno bloquea demasiado | `brakeAssist` | 0.5 | 0.5 | 0.5 | 0.8 |
+| La trasera se cruza al frenar | `brakeFront` | 0.64 | 0.74 | 0.68 | +0.05 |
+| Trompos al derrapar | `spinAssist`, `counterSteer` | 22, 0.5 | 22, 0.45 | 22, 0.65 | 35 y 0.7 |
+
+Cambia un valor cada vez, un 10–20 %. Al retocar un coche, solo los récords de **ese** coche dejan de ser
+comparables: se ocultan, no se borran, y vuelven si restauras los valores. Los tiempos de las IAs se recalculan
+solos; si alguna ya no llega a meta, cárgala y entrénala un poco más. Los récords anteriores a las categorías
+siguen en `data/ghosts/`, pero son de otra física y no se enseñan.
+
+Para añadir otro coche, crea su ficha, añádelo a `VEHICLES` y elige su carrocería (`look`) en
+`src/render/car-mesh.js`. El menú, los récords y los entrenamientos lo recogen solos.
 
 ## Récords y duelos
 
-En **Competir** eliges contra quién:
+Solo compites contra vueltas hechas con el mismo coche. En **Competir** eliges contra quién:
 
 - **Mi mejor tiempo:** tu propio fantasma.
 - **IA de tu nivel:** la vuelta de IA más cercana a tu récord. Puedes limitar el margen o escoger otra
   de las más parecidas.
-- **Mejor IA:** la más rápida guardada en ese circuito.
+- **Mejor IA:** la más rápida guardada en ese circuito con ese coche.
 - **Varios fantasmas:** hasta seis a la vez.
 
 Al entrenar se archiva una vuelta cada vez que el mejor tiempo baja un 2 %, y **Guardar IA** guarda
@@ -138,26 +189,36 @@ vas por delante.
 | Cantera | Técnico | 2122 m · 22 m | Tres horquillas, chicanes y enlazadas, con una recta donde adelantar |
 
 Los dos últimos tienen desniveles suaves y escapatoria entre la pista y el muro. Se definen en
-`src/sim/tracks.js`. Cada circuito lleva sus propios pilotos entrenados.
+`src/sim/tracks.js`. Cada circuito lleva pilotos entrenados para cada coche.
 
 En **Carrera** eliges dificultad, rivales (1 a 7), puesto de salida y vueltas. La dificultad cambia lo
-cerca del límite que conducen: en Fácil frenan antes, pasan más despacio por las curvas y no pisan a fondo en recta. Llevan el
-mismo coche que tú. El menú enseña el tiempo por vuelta de cada nivel.
+cerca del límite que conducen: en Fácil frenan antes, pasan más despacio por las curvas y no pisan a fondo en recta. El menú
+enseña el tiempo por vuelta de cada nivel.
+
+Los rivales llevan tu mismo coche. Con un turismo puedes elegir **Mezcla FWD y RWD**: se alternan los dos, cada uno
+con sus pilotos. Los F1 y los turismos nunca se mezclan.
 
 - **Contacto:** los coches se apoyan y se empujan con poco rebote. Un roce no hace trompear; un
   alcance fuerte reparte la velocidad entre los dos. En los bordes hay muros, así que no se cae nadie.
-- **Rebufo:** hasta 34 m detrás de otro coche y alineado con él, el aire frena hasta la mitad.
+- **Peso:** en un choque manda la masa de cada coche.
+- **Rebufo:** hasta 50 m detrás de otro coche y en su línea, el aire frena hasta un 60 % menos. Pegado en una recta
+  larga ganas de 20 a 30 km/h. El indicador **Rebufo**, sobre la velocidad, y unas líneas de aire enseñan cuánto aprovechas.
+- **Aire sucio:** a menos de 18 m de otro F1 pierdes hasta un 25 % de carga aerodinámica. En curva rápida el
+  indicador cambia a **Aire sucio**: separa la línea o deja hueco. A los turismos no les afecta.
 - **Intro** te recoloca en la pista. Durante segundo y medio, y hasta que no tengas a nadie encima, no
   chocas con los demás.
 
-Se ajusta en `CONTACT` (`src/sim/config.js`). No afecta a los tiempos de contrarreloj.
+Los choques se ajustan en `CONTACT` y el rebufo en `SLIPSTREAM` (`src/sim/config.js`); el aire sucio, con `dirtyAir` en la ficha del coche. No afecta a los tiempos de contrarreloj.
 
 | Si lo notas… | Parámetro (valor actual) | Prueba |
 |---|---|---|
 | Un toque descoloca demasiado | `yawFactor` (0.45), `maxYawKick` (0.9) | 0.3 y 0.6 |
 | Los choques no se sienten | `yawFactor` (0.45), `restitution` (0.12) | 0.7 y 0.25 |
 | Los coches se enganchan al rozarse | `friction` (0.12) | 0.05 |
-| Cuesta seguir o adelantar en recta | `draftMax` (0.5), `draftLength` (34) | 0.65 y 45 |
+| Rebufo flojo o excesivo | `drag` (0.6) | 0.75, o 0.4 |
+| Llega desde poca o mucha distancia | `length` (50 m) | 70, o 35 |
+| Hay que ir demasiado alineado | `halfWidth` (1.8 m), `spread` (0.04) | 2.4 y 0.06 |
+| El F1 pierde demasiado al seguir a otro | `dirtyAir` (0.25) | 0.12, o 0 para quitarlo |
 
 ### La IA de carrera
 
@@ -188,17 +249,20 @@ Por encima de las dos redes hay una regla fija, en `src/ai/racing/give-room.js`,
   respeto. Si se pasa, corrige el volante y aparta su trazada, en vez de insistir en volver a ella.
 - **Por dentro de una curva con alguien por fuera, frena antes,** para no abrirse hasta él.
 - **No alcanza por detrás:** si no le da tiempo a esquivar, frena.
-- **Sale sola de un atasco** (`recover.js`): si queda parada contra el muro, da marcha atrás y endereza.
+- **Busca el rebufo** (`tow.js`): en recta se pone detrás de quien lleva delante y, cuando va a alcanzarlo, sale por el
+  lado con más pista. Se ajusta en `TOW`.
+- **Sale sola de un atasco** (`recover.js`): si queda parada contra el muro, da marcha atrás, endereza y vuelve
+  a la pista dosificando el gas para no cruzarse.
 - **Sin volantazos:** lo que decide la red de tráfico se aplica poco a poco, y que le ataquen no le hace ir
   más rápido que su nivel de dificultad.
 
 | Si… | En `ROOM` (valor actual) | Prueba |
 |---|---|---|
-| quieres más aire entre coches | `margin` (1.6 m) | 2.2 |
+| quieres más aire entre coches | `margin` (2.4 m) | 3 |
 | aún se cierra cuando estás llegando | `noseTime` (1.2 s), `noseReach` (7 m) | 1.6 y 10 |
 | cede demasiado pronto y no se defiende | `noseTime` (1.2 s), `noseMax` (22 m) | 0.7 y 12 |
 | se abre hacia ti a la salida de las curvas | `hold` (0.89) | 0.84 |
-| te da por detrás al frenar | `follow` (9 m/s²) | 6 |
+| te da por detrás al frenar | `follow` (6 m/s²) | 4 |
 | se aparta con movimientos bruscos | `gain` (0.4) | 0.25 |
 
 Estos cambios se notan al recargar, sin volver a entrenar. Si son grandes, entrena un rato más a los
@@ -287,7 +351,7 @@ eje y por tramos contiguos.
 ## Añadir o cambiar un circuito
 
 Edita `src/sim/tracks.js`. `mode` decide su modalidad y, con ella, qué enseña el menú: `TIME_TRIAL` o
-`GRID_RACE`. Un circuito de carrera necesita su propia IA: entrénala desde el menú. Un circuito es una cadena de bloques: `S4` recta, `L2`/`R2` curva de 90°
+`GRID_RACE`. Un circuito de carrera necesita su propia IA por coche: entrénala desde el menú. Un circuito es una cadena de bloques: `S4` recta, `L2`/`R2` curva de 90°
 con ese radio, `XL3/1` chicane, y `+6`/`-6` para subir o bajar metros. Debe volver al punto de
 partida; si no, el error dice dónde termina. `banking` son los grados de peralte de las curvas más
 cerradas, y las transiciones entre recta y curva se generan solas. Al cambiar un trazado, sus récords dejan de aplicarse.
@@ -303,8 +367,11 @@ node tools/train.mjs --resume base-costa-experta --generations 500
 ```
 
 ```bash
-node tools/train.mjs --track ribera --generations 900 --name "Mi parrilla"
+node tools/train.mjs --track ribera --car turismo-rwd --generations 900 --name "Mi parrilla"
 ```
+
+`--car` admite `f1` (el de por defecto), `turismo-fwd` y `turismo-rwd`. Una IA de otro coche sirve como punto de
+partida con `--resume`.
 
 ```bash
 npm test

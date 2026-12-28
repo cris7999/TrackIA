@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { createRng } from '../ai/genetic.js';
 import { kerbHeight } from '../sim/track.js';
-import { CONTACT, PHYSICS } from '../sim/config.js';
+import { CONTACT, WORLD } from '../sim/config.js';
 import { gridPlace, MAX_CARS } from '../sim/grand-prix.js';
 import { GRID_RACE } from '../sim/tracks.js';
 
 const GROUND_Y = -1.6;
-const KERB = PHYSICS.kerbWidth; // lo que se ve es lo que se pisa
+const KERB = WORLD.kerbWidth; // lo que se ve es lo que se pisa
 const TRIM = 0.4;
 const LIFT = 0.02;
 const WALL_HEIGHT = 0.95;

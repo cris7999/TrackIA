@@ -1,10 +1,9 @@
-import { buildTrack } from '../sim/track.js';
 import { GENOME_SIZE } from './driver.js';
 import { Evaluator, RESULT } from './evaluator.js';
 import { DEFAULT_REWARD } from './fitness.js';
 import { createRng, Population } from './genetic.js';
 import { History } from './history.js';
-import { createModel, modelElites, modelLaps } from './model.js';
+import { belongsTo, createModel, modelElites, modelLaps } from './model.js';
 
 const SAVED_ELITES = 32;
 /** Se archiva una vuelta cada vez que el mejor tiempo baja al menos este porcentaje. */
@@ -17,8 +16,9 @@ const PATIENCE = 12;
  * recibe un `pool` con `configure` y `evaluate`.
  */
 export class Trainer {
-  constructor({ trackDef, pool, populationSize = 200, reward = DEFAULT_REWARD, seed = Date.now(), model = null }) {
-    this.track = buildTrack(trackDef);
+  /** @param track circuito, con el coche que se va a entrenar (ver `withVehicle`) */
+  constructor({ track, pool, populationSize = 200, reward = DEFAULT_REWARD, seed = Date.now(), model = null }) {
+    this.track = track;
     this.pool = pool;
     this.reward = { ...DEFAULT_REWARD, ...reward };
     this.populationSize = populationSize;
@@ -33,20 +33,20 @@ export class Trainer {
     if (model) {
       const { genomes, count } = modelElites(model);
       this.population.seedFrom(genomes, count);
-      // Un modelo de otro circuito aporta sus pesos, pero empieza a contar de cero.
-      if (model.trackId === trackDef.id) {
+      // Un modelo de otro circuito o de otro coche aporta sus pesos, pero empieza a contar de cero.
+      if (belongsTo(model, track)) {
         this.generation = model.generation;
         this.history = new History(structuredClone(model.history));
         // Los tiempos archivados solo valen si no han cambiado la física ni el trazado.
         if (model.trackHash === this.track.hash) this.laps = modelLaps(model);
       }
     }
-    pool.configure(trackDef, this.reward);
+    pool.configure(track, this.reward);
   }
 
   setReward(reward) {
     this.reward = { ...this.reward, ...reward };
-    this.pool.configure(this.track.def, this.reward);
+    this.pool.configure(this.track, this.reward);
   }
 
   /** Evalúa una generación completa. Con `record` incluye las trayectorias para verla. */

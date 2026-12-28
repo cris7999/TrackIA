@@ -9,7 +9,7 @@ export class Pack {
   constructor(scene, race, entries) {
     this.race = race;
     this.cars = race.cars.map((car, i) => {
-      const model = new PlayerCar(entries[i].color);
+      const model = new PlayerCar(car.vehicle, entries[i].color);
       scene.add(model.group);
       let label = null;
       if (entries[i].label) {

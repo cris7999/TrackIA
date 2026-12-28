@@ -5,7 +5,7 @@ import { preferences } from '../storage/store.js';
 import { DT } from '../sim/config.js';
 import { GrandPrix } from '../sim/grand-prix.js';
 import { getTrackDef } from '../sim/tracks.js';
-import { isCompatible } from '../ai/model.js';
+import { isCompatible, vehicleNameOf } from '../ai/model.js';
 import { EvaluatorPool, browserWorker } from '../ai/pool.js';
 import { Crew } from '../ai/racing/crew.js';
 import { RACER_SIZE } from '../ai/racing/race-driver.js';
@@ -46,7 +46,7 @@ const REWARD_LABELS = {
 export class RaceLabMode {
   constructor(app) {
     this.app = app;
-    this.sessions = new Map(); // circuito → RaceTrainer
+    this.sessions = new Map(); // huella de circuito y coche → RaceTrainer
     this.camera = new ChaseCamera(app.stage);
     this.camera.view = 1;
     this.view = 'follow';
@@ -58,7 +58,7 @@ export class RaceLabMode {
     addEventListener('beforeunload', (event) => { if (this.unsaved) event.preventDefault(); });
   }
 
-  get trainer() { return this.sessions.get(this.app.track.id); }
+  get trainer() { return this.sessions.get(this.app.track.hash); }
 
   enter() {
     const { stage, track } = this.app;
@@ -66,10 +66,11 @@ export class RaceLabMode {
     stage.setInset(innerWidth > 820 ? PANEL_WIDTH : 300);
     this.race = new GrandPrix(track, DEMO_CARS, 99);
     this.crew = new Crew(this.race);
+    this.camera.setCar(track.vehicle);
     this.pack = new Pack(stage.scene, this.race, RIVALS.map(([name, color]) => ({ name, color, label: false })));
     if (!this.trainer) this.#install(null);
     $('race-lab').hidden = false;
-    $('lab-title').textContent = `Entrenar en ${track.def.name}`;
+    $('lab-title').textContent = `${track.def.name} · ${track.vehicle.name}`;
     $('lab-load-list').hidden = $('lab-save-form').hidden = true;
     this.#note('');
     this.#setRunning(false);
@@ -167,8 +168,8 @@ export class RaceLabMode {
   }
 
   #install(model) {
-    this.sessions.set(this.app.track.id, new RaceTrainer({
-      trackDef: this.app.track.def, pool: this.pool, populationSize: this.populationSize, reward: this.reward, model,
+    this.sessions.set(this.app.track.hash, new RaceTrainer({
+      track: this.app.track, pool: this.pool, populationSize: this.populationSize, reward: this.reward, model,
     }));
     this.unsaved = false;
     this.#setRunning(false);
@@ -245,7 +246,7 @@ export class RaceLabMode {
     $('lab-save').onclick = () => {
       $('lab-load-list').hidden = true;
       $('lab-save-form').hidden = false;
-      $('lab-save-name').value = `Pilotos ${this.app.track.def.name} g${this.trainer.generation}`;
+      $('lab-save-name').value = `Pilotos ${this.app.track.def.name} ${this.app.vehicle.name} g${this.trainer.generation}`;
       $('lab-save-name').select();
     };
     $('lab-save-form').onsubmit = (event) => { event.preventDefault(); this.#save($('lab-save-name').value.trim()); };
@@ -308,8 +309,8 @@ export class RaceLabMode {
       isRaceModel(m)
         ? h('button', { type: 'button', className: 'quiet', title: `Borrar ${m.name}`, onclick: () => this.#delete(m) }, 'Borrar') : null);
     $('lab-load-list').replaceChildren(
-      ...racers.map((m) => item(m, `Carrera · gen. ${formatInt(m.generation)}`)),
-      ...solo.map((m) => item(m, `Contrarreloj, ${getTrackDef(m.trackId).name} · como punto de partida`)));
+      ...racers.map((m) => item(m, `Carrera, ${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · gen. ${formatInt(m.generation)}`)),
+      ...solo.map((m) => item(m, `Contrarreloj, ${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · como punto de partida`)));
   }
 
   async #load({ id, name }) {

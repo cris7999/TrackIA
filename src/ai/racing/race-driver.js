@@ -1,8 +1,9 @@
-import { CONTACT, DT } from '../../sim/config.js';
+import { DT } from '../../sim/config.js';
 import { DECIDE_EVERY, GENOME_SIZE as PACE_SIZE, Driver, MARGIN_INPUT, MARGIN_SCALE, OFFSET_INPUT, SPEED_INPUT, SPEED_SCALE } from '../driver.js';
 import { Network, genomeSize } from '../network.js';
 import { ROOM, giveRoom } from './give-room.js';
-import { recover } from './recover.js';
+import { easeOff, recover } from './recover.js';
+import { TOW, straightAhead, towShift } from './tow.js';
 import { MIRROR_FROM, MIRROR_SIGN, TRAFFIC_INPUTS, senseTraffic } from './traffic.js';
 
 /** Lo que la capa de tráfico ve además del radar: velocidad, posición, orientación, margen y curvas. */
@@ -35,7 +36,7 @@ const pedal = (x) => (x > 1 ? 1 : x < 0 ? 0 : x);
 export const createSeat = (parts) => ({
   pace: null, paceAt: 0, traffic: null, trafficAt: 0, //  pesos de cada red
   lane: 0, caution: 0, push: 0, //                        ver `decide` y, para `push`, `Crew.assignLane`
-  shift: 0, turn: 0, aside: 0, //                         lo que ya se ha apartado: se mueve poco a poco
+  shift: 0, turn: 0, aside: 0, tow: 0, //                 lo que ya se ha apartado: se mueve poco a poco
   ...parts,
 });
 
@@ -53,10 +54,11 @@ export const createSeat = (parts) => ({
  * El único estado (la línea que lleva cada uno) está en `seat`: una instancia sirve para todos.
  */
 export class RaceDriver {
-  constructor(track) {
-    this.pace = new Driver(track);
+  constructor(track, vehicle = track.vehicle) {
+    this.pace = new Driver(track, vehicle);
     this.traffic = new Network(TRAFFIC_SHAPE);
     this.halfRoad = track.halfRoad;
+    this.straight = straightAhead(track);
     this.scene = new Float32Array(TRAFFIC_SHAPE[0]);
   }
 
@@ -65,9 +67,11 @@ export class RaceDriver {
    * curvas más despacio, y en recta no pisa a fondo (0 = al límite). `lane`: metros que se aparta siempre de su trazada.
    */
   decide(race, me, controls, seat) {
-    if (recover(race.cars[me], controls)) return;
-    this.#drive(race, me, controls, seat);
-    controls.throttle *= 1 - seat.caution * STRAIGHT_CAUTION;
+    if (!recover(race.cars[me], controls)) {
+      this.#drive(race, me, controls, seat);
+      controls.throttle *= 1 - seat.caution * STRAIGHT_CAUTION;
+    }
+    easeOff(race.cars[me], controls);
   }
 
   #drive(race, me, controls, seat) {
@@ -86,7 +90,7 @@ export class RaceDriver {
     }
     const input = this.scene;
     const weight = senseTraffic(race, me, input, 0);
-    if (weight === 0 && seat.shift === 0 && seat.turn === 0 && Math.abs(seat.aside) < 0.05) { pace.act(controls); return; }
+    if (weight === 0 && seat.shift === 0 && seat.turn === 0 && seat.tow === 0 && Math.abs(seat.aside) < 0.05) { pace.act(controls); return; }
     let i = TRAFFIC_INPUTS;
     input[i++] = seen[0]; //  velocidad
     input[i++] = seen[2]; //  guiñada
@@ -110,13 +114,14 @@ export class RaceDriver {
     if (push > 0) push *= Math.max(1 - caution * PRUDENCE, 0);
     shift = seat.shift = toward(seat.shift, shift, SHIFT_STEP);
     turn = seat.turn = toward(seat.turn, turn, TURN_STEP);
-    seen[OFFSET_INPUT] -= (shift * MAX_SHIFT + seat.aside) / halfRoad;
+    seat.tow = toward(seat.tow, towShift(race, me, this.straight), TOW.step);
+    seen[OFFSET_INPUT] -= (shift * MAX_SHIFT + seat.aside + seat.tow) / halfRoad;
     pace.act(controls);
     controls.steer = unit(controls.steer + turn * MAX_CORRECTION);
     controls.throttle = pedal(controls.throttle + push);
     controls.brake = pedal(controls.brake - (push > 0 ? push : push < -0.25 ? (push + 0.25) * 1.3 : 0));
     let excess = giveRoom(race, me, controls, pace.pace);
-    if (halfRoad - Math.sign(excess) * car.offset - CONTACT.halfWidth < EDGE) excess = 0;
+    if (halfRoad - Math.sign(excess) * car.offset - car.vehicle.halfWidth < EDGE) excess = 0;
     seat.aside = Math.min(Math.max(seat.aside * ASIDE_FADE + excess * ROOM.yield * DECISION, -MAX_SHIFT), MAX_SHIFT);
   }
 }

@@ -1,4 +1,4 @@
-import { buildTrack } from '../sim/track.js';
+import { getVehicle, vehicleIdOf } from '../sim/vehicles.js';
 import { createRecordedGhost, encodeFloats, decodeFloats, isGhostValid, newId } from '../sim/ghost.js';
 import { NET_SHAPE, GENOME_SIZE } from './driver.js';
 import { Evaluator } from './evaluator.js';
@@ -21,6 +21,7 @@ export function createModel({ name, track, reward, generation, history, elites, 
     name,
     trackId: track.id,
     trackHash: track.hash,
+    vehicleId: track.vehicle.id,
     shape: NET_SHAPE,
     generation,
     time: ghost.finished ? ghost.time : 0,
@@ -35,6 +36,11 @@ export function createModel({ name, track, reward, generation, history, elites, 
     ghost: ghost.finished ? createRecordedGhost({ track, name, source: 'ai', ...ghost }) : null,
   };
 }
+
+/** ¿Se entrenó en este circuito y con este coche? */
+export const belongsTo = (model, track) => model.trackId === track.id && vehicleIdOf(model) === track.vehicle.id;
+/** "Turismo FWD": nombre del coche con el que aprendió. */
+export const vehicleNameOf = (model) => getVehicle(vehicleIdOf(model)).name;
 
 /** Sirve tanto para un modelo completo como para su versión ligera de las listas. */
 export const isCompatible = (model) => model.format === MODEL_FORMAT && String(model.shape) === String(NET_SHAPE);
@@ -59,11 +65,10 @@ export function modelLaps(model) {
 const evaluatorFor = (model, track) => new Evaluator(track, { ...DEFAULT_REWARD, ...model.reward });
 
 /**
- * Fantasma de una IA en el circuito dado: su mejor vuelta o, con `lap`, una archivada. Usa la
- * grabación si sigue siendo válida; si no, hace conducir a la red. `null` si no llega a meta.
+ * Fantasma de una IA en el circuito dado (y con el coche de ese circuito): su mejor vuelta o, con `lap`,
+ * una archivada. Usa la grabación si sigue siendo válida; si no, hace conducir a la red. `null` si no llega a meta.
  */
-export function ghostFromModel(model, trackDef, lap = -1) {
-  const track = buildTrack(trackDef);
+export function ghostFromModel(model, track, lap = -1) {
   if (lap < 0 && model.ghost && isGhostValid(model.ghost, track)) return { ...model.ghost, id: model.id, name: model.name };
   const genome = lap < 0 ? modelElites(model).genomes : modelLaps(model)[lap].genome;
   const run = evaluatorFor(model, track).recordGhost(genome);
@@ -72,8 +77,8 @@ export function ghostFromModel(model, trackDef, lap = -1) {
 }
 
 /** Vuelve a cronometrar las vueltas archivadas con la física actual (0 = ya no acaba). */
-export function retimeLaps(model, trackDef) {
-  const evaluator = evaluatorFor(model, buildTrack(trackDef));
+export function retimeLaps(model, track) {
+  const evaluator = evaluatorFor(model, track);
   return modelLaps(model).map(({ generation, genome }) => {
     const run = evaluator.simulate(genome, 0);
     return { generation, time: run.finished ? run.time : 0 };

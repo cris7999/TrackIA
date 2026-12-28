@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { WHEEL_X, WHEEL_Y } from '../sim/car.js';
 
 const CAPACITY = 800;
 const MIN_SPEED = 6;
@@ -35,6 +34,7 @@ export class SkidMarks {
 
   /** Llamar en cada tick; añade tramo bajo las ruedas que deslizan. */
   update(car) {
+    const { wheelX, wheelY } = car.vehicle;
     const c = Math.cos(car.heading), s = Math.sin(car.heading);
     const pitch = car.surfacePitch, roll = car.surfaceRoll;
     for (let w = 0; w < 4; w++) {
@@ -42,11 +42,11 @@ export class SkidMarks {
         this.lastX[w] = NaN;
         continue;
       }
-      const x = car.x + c * WHEEL_X[w] - s * WHEEL_Y[w], y = car.y + s * WHEEL_X[w] + c * WHEEL_Y[w];
+      const x = car.x + c * wheelX[w] - s * wheelY[w], y = car.y + s * wheelX[w] + c * wheelY[w];
       const dx = x - this.lastX[w], dy = y - this.lastY[w], gap = Math.hypot(dx, dy);
       if (gap < 0.7) continue;
       if (gap < 4) { // NaN (rueda recién apoyada) no entra
-        const h = car.h + pitch * WHEEL_X[w] + roll * WHEEL_Y[w] + car.bump[w];
+        const h = car.h + pitch * wheelX[w] + roll * wheelY[w] + car.bump[w];
         this.dummy.position.set(x - dx / 2, h + 0.04, -(y - dy / 2));
         this.dummy.rotation.set(roll, Math.atan2(dy, dx), pitch, 'YZX');
         this.dummy.scale.set(gap * 1.1, 1, 1);

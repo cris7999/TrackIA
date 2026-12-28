@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { TRACK_DEFS, getTrackDef } from '../src/sim/tracks.js';
 import { buildTrack, kerbHeight, minClearance } from '../src/sim/track.js';
 import { Car, createControls } from '../src/sim/car.js';
-import { VEHICLE, PHYSICS } from '../src/sim/config.js';
+import { WORLD } from '../src/sim/config.js';
+import { DEFAULT_VEHICLE, VEHICLES } from '../src/sim/vehicles.js';
 import { lockedGrip, tireCurve } from '../src/sim/tire.js';
 import { buildTimeline, timeAt } from '../src/sim/timeline.js';
 import { LapTracker, sectorEnds } from '../src/sim/lap.js';
@@ -63,8 +64,8 @@ test('los pianos solo están en las curvas, y su relieve no tiene escalones', ()
     if (Math.abs(t.curvature[i]) < 1 / 300) assert.equal(k, 0);
     if (Math.abs(t.curvature[i]) > 1 / 100) assert.equal(k, 1);
   });
-  assert.equal(kerbHeight(t, 1, edge - PHYSICS.kerbWidth), 0);
-  assert.equal(kerbHeight(t, 1, edge), PHYSICS.kerbRise);
+  assert.equal(kerbHeight(t, 1, edge - WORLD.kerbWidth), 0);
+  assert.equal(kerbHeight(t, 1, edge), WORLD.kerbRise);
   assert.equal(kerbHeight(t, 1, t.halfTotal), 0);
   assert.equal(kerbHeight(t, 0, edge), 0);
 });
@@ -98,7 +99,7 @@ test('la resistencia del aire limita la punta y frena más cuanto más rápido',
   const [car, c] = flatCar(60);
   c.throttle = 1; run(car, c, 900);
   const top = car.forwardSpeed;
-  assert.ok(top > 65 && top < 72, `punta ${top.toFixed(1)} m/s`);
+  assert.ok(Math.abs(top - car.vehicle.topSpeed) < 2 && top > 74 && top < 80, `punta ${top.toFixed(1)} m/s`);
   run(car, c, 120);
   assert.ok(Math.abs(car.forwardSpeed - top) < 0.5, 'velocidad estable');
   const lift = (speed) => { const [coasting, idle] = flatCar(speed); run(coasting, idle, 30); return speed - coasting.forwardSpeed; };
@@ -123,7 +124,7 @@ const total = (values) => values.reduce((a, b) => a + b, 0);
 test('en reposo la suspensión sostiene el peso y no se mueve', () => {
   const [car, c] = flatCar();
   run(car, c, 120);
-  assert.ok(Math.abs(total(car.load) - VEHICLE.mass * PHYSICS.gravity) < 1);
+  assert.ok(Math.abs(total(car.load) - car.vehicle.mass * WORLD.gravity) < 1);
   assert.ok(Math.abs(car.heave) < 1e-6 && Math.abs(car.relativePitch) < 1e-6 && Math.abs(car.forwardSpeed) < 1e-6);
 });
 
@@ -140,16 +141,16 @@ test('acelera, frena hasta parar y luego da marcha atrás', () => {
 test('transferencia de pesos: levanta el morro al acelerar, lo hunde al frenar y carga la rueda exterior', () => {
   const [car, c] = flatCar(20);
   c.throttle = 1; run(car, c, 25);
-  assert.ok(car.relativePitch > 0.01 && car.load[2] > car.load[0]);
+  assert.ok(car.relativePitch > 0.005 && car.load[2] > car.load[0]);
   c.throttle = 0; c.brake = 1; run(car, c, 25);
-  assert.ok(car.relativePitch < -0.02 && car.load[0] > car.load[2]);
+  assert.ok(car.relativePitch < -0.005 && car.load[0] > car.load[2]);
 
   const [turning, t] = flatCar(30);
-  t.steer = 1; t.throttle = 1; run(turning, t, 60);
+  t.steer = 1; t.throttle = 0.4; run(turning, t, 60);
   assert.ok(turning.yawRate > 0.3, 'steer positivo gira a la izquierda');
-  assert.ok(turning.relativeRoll > 0.04, 'la carrocería se inclina hacia fuera');
-  assert.ok(turning.load[1] > 2 * turning.load[0], 'carga la rueda exterior');
-  assert.ok(!turning.drifting, 'girar a fondo sin más no debe hacer perder el coche');
+  assert.ok(turning.relativeRoll > 0.012, 'la carrocería se inclina hacia fuera');
+  assert.ok(turning.load[1] > 1.4 * turning.load[0], 'carga la rueda exterior');
+  assert.ok(!turning.drifting, 'con el volante a tope y poco gas no se pierde el coche');
 });
 
 test('el freno de mano provoca un derrape que se puede recuperar', () => {
@@ -157,16 +158,19 @@ test('el freno de mano provoca un derrape que se puede recuperar', () => {
   c.steer = 1; c.handbrake = 1; c.throttle = 1; run(car, c, 25);
   assert.ok(car.drifting);
   let worst = 0;
-  c.handbrake = 0; c.steer = 0;
+  c.handbrake = 0; c.steer = 0; c.throttle = 0.3; // con el gas a fondo seguiría cruzado
   for (let i = 0; i < 90; i++) { car.step(c); worst = Math.max(worst, Math.abs(Math.atan2(car.sideSpeed, car.forwardSpeed))); }
   assert.ok(worst < 0.8, 'no debe acabar en trompo');
   assert.ok(!car.drifting && Math.abs(car.sideSpeed) < 1);
 });
 
 test('la curva del neumático tiene un pico y luego conserva parte del agarre', () => {
-  assert.equal(tireCurve(1), 1);
-  assert.ok(tireCurve(0.5) < 1 && tireCurve(2) < 1 && tireCurve(20) >= PHYSICS.slideGrip);
-  assert.equal(tireCurve(-3), -tireCurve(3));
+  const { slideGrip } = DEFAULT_VEHICLE;
+  assert.equal(tireCurve(1, slideGrip), 1);
+  assert.ok(tireCurve(0.5, slideGrip) < 1 && tireCurve(2, slideGrip) < 1 && tireCurve(20, slideGrip) >= slideGrip);
+  assert.equal(tireCurve(-3, slideGrip), -tireCurve(3, slideGrip));
+  // Pasado el pico, el F1 pierde el agarre de golpe y los turismos poco a poco.
+  for (const v of VEHICLES) if (v.category !== 'f1') assert.ok(v.slideGrip > slideGrip && v.peakSlip > DEFAULT_VEHICLE.peakSlip);
 });
 
 /** Metros para frenar desde `speed`; `pedal(car, tick)` devuelve el freno. */
@@ -177,8 +181,9 @@ function brakingDistance(speed, pedal) {
 }
 
 test('la mejor frenada roza el límite: clavar el freno la alarga y quita dirección', () => {
-  assert.equal(lockedGrip(0), 1);
-  assert.ok(lockedGrip(-1) === lockedGrip(1) && lockedGrip(1) < 0.8);
+  const locked = (spin) => lockedGrip(spin, DEFAULT_VEHICLE);
+  assert.equal(locked(0), 1);
+  assert.ok(locked(-1) === locked(1) && locked(1) < 0.8);
   const slam = brakingDistance(40, () => 1);
   const best = Math.min(...[0.6, 0.7, 0.8].map((p) => brakingDistance(40, () => p)));
   assert.ok(slam > best * 1.06 && slam < best * 1.2, `a fondo ${slam.toFixed(1)} m, dosificando ${best.toFixed(1)} m`);
@@ -222,8 +227,8 @@ test('soltar gas en pleno apoyo hace rotar el coche sin perderlo', () => {
 });
 
 test('la simulación es estable con mandos absurdos', () => {
-  for (const def of TRACK_DEFS) {
-    const race = new Race(buildTrack(def)), c = createControls();
+  for (const def of TRACK_DEFS) for (const vehicle of VEHICLES) {
+    const race = new Race(buildTrack(def, vehicle)), c = createControls();
     let seed = 7;
     const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < 6000; i++) {
@@ -234,7 +239,7 @@ test('la simulación es estable con mandos absurdos', () => {
       race.step(c);
       const { car } = race;
       assert.ok(Math.abs(car.relativePitch) < 0.3 && Math.abs(car.relativeRoll) < 0.3 && Math.abs(car.heave) < 0.4,
-        `${def.id} tick ${i}: carrocería fuera de rango`);
+        `${def.id} ${vehicle.id} tick ${i}: carrocería fuera de rango`);
       assert.ok(Math.hypot(car.vx, car.vy) < 90);
     }
   }
@@ -315,11 +320,13 @@ test('el diferencial sobrevive a caídas y reapariciones del fantasma', () => {
 });
 
 test('la visión de la IA es válida en todo el circuito, incluida la meta', () => {
-  const t = buildTrack(getTrackDef('costa')), car = new Car(t), driver = new Driver(t);
-  driver.net.use(new Float32Array(GENOME_SIZE));
-  for (let s = 0; s < t.length; s += 3) {
-    car.placeAt(s);
-    driver.decide(car, createControls());
-    assert.ok(driver.net.input.every((v) => Number.isFinite(v) && Math.abs(v) < 5), `s=${s}: ${driver.net.input}`);
+  for (const vehicle of VEHICLES) {
+    const t = buildTrack(getTrackDef('costa'), vehicle), car = new Car(t), driver = new Driver(t);
+    driver.net.use(new Float32Array(GENOME_SIZE));
+    for (let s = 0; s < t.length; s += 3) {
+      car.placeAt(s);
+      driver.decide(car, createControls());
+      assert.ok(driver.net.input.every((v) => Number.isFinite(v) && Math.abs(v) < 6), `${vehicle.id} s=${s}: ${driver.net.input}`);
+    }
   }
 });

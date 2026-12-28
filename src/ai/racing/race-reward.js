@@ -1,6 +1,6 @@
 import { DT } from '../../sim/config.js';
 import { claim, intrusion } from './give-room.js';
-import { BESIDE } from './traffic.js';
+import { parallelRange } from './traffic.js';
 
 /** Recompensa de la IA de carrera. Tres puntos equivalen a un metro de ventaja. */
 export const RACE_REWARD = Object.freeze({
@@ -74,13 +74,13 @@ export class Referee {
 
   /** Llamar tras cada `race.step`, con los mandos que se le dieron. */
   watch(controls) {
-    const { race, reward } = this, { cars, size: n } = race;
+    const { race, reward } = this, { cars, size: n } = race, parallel = parallelRange(race);
     if (controls) this.#wheels(controls);
     for (let i = 0; i < n; i++) {
       if (cars[i].onShoulder) this.points[i] -= reward.shoulder * DT;
       for (let j = i + 1; j < n; j++) {
         const gap = race.gap(i, j);
-        if (gap > -BESIDE && gap < BESIDE) {
+        if (gap > -parallel && gap < parallel) {
           this.#squeeze(i, j);
           this.#squeeze(j, i);
           continue;

@@ -9,12 +9,17 @@ const RESCUE_TICKS = 5 * TICK_RATE, RESCUE_METERS = 6;
 
 /**
  * Pilotos IA de una carrera: reparte cerebros entre los coches, decide por ellos y rescata a los
- * que se quedan atascados. Lo usan igual el juego y el entrenamiento.
+ * que se quedan atascados. Lo usan igual el juego y el entrenamiento. Si hay coches distintos, a cada uno
+ * lo lleva un piloto que conoce su ficha.
  */
 export class Crew {
   constructor(race) {
     this.race = race;
-    this.driver = new RaceDriver(race.track);
+    const drivers = new Map();
+    this.drivers = race.cars.map(({ vehicle }) => {
+      if (!drivers.has(vehicle)) drivers.set(vehicle, new RaceDriver(race.track, vehicle));
+      return drivers.get(vehicle);
+    });
     this.controls = race.cars.map(createControls);
     this.seats = race.cars.map(() => createSeat());
     this.mark = new Float64Array(race.size);
@@ -42,22 +47,24 @@ export class Crew {
 
   start() {
     this.rescues.fill(0);
-    for (const seat of this.seats) seat.shift = seat.turn = seat.aside = 0;
+    for (const seat of this.seats) seat.shift = seat.turn = seat.aside = seat.tow = 0;
     this.race.cars.forEach((_, i) => { this.mark[i] = this.race.progress[i]; });
   }
 
   /** Llamar antes de cada `race.step(crew.controls)`. */
   think() {
-    const { race, seats } = this, { ticks } = race;
+    const { race, seats, drivers } = this, { ticks } = race;
     for (let i = 0; i < seats.length; i++) {
       const seat = seats[i];
       if (!seat.pace && !seat.push) continue;
       if ((ticks + i) % DECIDE_EVERY === 0 || ticks === 0) {
-        if (seat.push) driveLane(race, i, this.controls[i], this.driver.pace.pace, seat.lane, seat.push);
-        else this.driver.decide(race, i, this.controls[i], seat);
+        if (seat.push) driveLane(race, i, this.controls[i], drivers[i].pace.pace, seat.lane, seat.push);
+        else drivers[i].decide(race, i, this.controls[i], seat);
       }
       if ((ticks + 1) % RESCUE_TICKS === 0) {
-        if (race.progress[i] - this.mark[i] < RESCUE_METERS) { race.rescue(i); this.rescues[i]++; }
+        // Quien ya ha salido y rueda bien orientado no se recoloca, aunque la marcha atrás le haya restado metros.
+        const car = race.cars[i], leaving = car.forwardSpeed > 5 && Math.cos(car.heading - race.track.heading[car.index]) > 0.8;
+        if (!leaving && race.progress[i] - this.mark[i] < RESCUE_METERS) { race.rescue(i); this.rescues[i]++; }
         this.mark[i] = race.progress[i];
       }
     }

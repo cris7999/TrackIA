@@ -13,7 +13,7 @@ export class Duels {
     this.retimed = new Map(); // huella del circuito → Map(id de modelo → vueltas)
   }
 
-  /** Vueltas de IA del circuito, de la más rápida a la más lenta. */
+  /** Vueltas de IA del circuito con el coche elegido, de la más rápida a la más lenta. */
   laps(track) { return collectLaps(this.store.models, track, this.retimed.get(track.hash)); }
 
   /** Recalcula los tiempos de los modelos guardados con otra física. Barato si no hay ninguno. */
@@ -21,12 +21,12 @@ export class Duels {
     const known = this.retimed.get(track.hash) ?? new Map();
     this.retimed.set(track.hash, known);
     for (const { id } of staleModels(this.store.models, track)) {
-      if (!known.has(id)) known.set(id, retimeLaps(await this.store.loadModel(id), track.def));
+      if (!known.has(id)) known.set(id, retimeLaps(await this.store.loadModel(id), track));
     }
   }
 
   async lapGhost(track, lap) {
-    const ghost = ghostFromModel(await this.store.loadModel(lap.modelId), track.def, lap.lap);
+    const ghost = ghostFromModel(await this.store.loadModel(lap.modelId), track, lap.lap);
     if (!ghost) throw new Error(`«${lapLabel(lap)}» no llega a la meta con la física actual`);
     return { ...openGhost(ghost), name: lapLabel(lap) };
   }

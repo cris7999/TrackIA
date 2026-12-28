@@ -47,8 +47,8 @@ export async function openStore() {
   return new Store(new BrowserBackend());
 }
 
-/** La huella incluye trazado y física: cambiar cualquiera de los dos no pisa el récord anterior. */
-export const recordId = (track) => `pb-${track.id}-${track.hash}`;
+/** Un récord por circuito y coche. La huella incluye trazado y física: cambiar cualquiera de los dos no pisa el anterior. */
+export const recordId = (track) => `pb-${track.id}-${track.vehicle.id}-${track.hash}`;
 
 export class Store {
   constructor(backend) {
@@ -68,7 +68,7 @@ export class Store {
   async deleteModel(id) { await this.backend.remove('models', id); await this.refresh(); }
   loadModel(id) { return this.backend.get('models', id); }
 
-  /** Récord personal del circuito (ligero), si se hizo con la física y el trazado actuales. */
+  /** Récord personal del circuito con el coche elegido (ligero), si se hizo con la física y el trazado actuales. */
   record(track) {
     return this.ghosts.find((g) => g.id === recordId(track)) ?? null;
   }

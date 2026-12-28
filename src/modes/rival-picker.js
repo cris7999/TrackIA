@@ -3,6 +3,7 @@ import { formatDelta, formatTime } from '../ui/format.js';
 import { preferences } from '../storage/store.js';
 import { getTrackDef } from '../sim/tracks.js';
 import { openGhost } from '../sim/ghost.js';
+import { vehicleIdOf } from '../sim/vehicles.js';
 import { ghostFromModel, isCompatible } from '../ai/model.js';
 import { closestLaps, lapLabel } from '../ai/rivals.js';
 import { GHOST_COLORS, RECORD_COLOR } from '../render/ghost-cars.js';
@@ -76,7 +77,7 @@ export class RivalPicker {
   #render() {
     const { record, laps, lap } = this, best = laps[0];
     const needsRecord = 'Marca antes un tiempo en Jugar';
-    const noAi = 'Aún no hay ninguna IA que acabe este circuito';
+    const noAi = 'Aún no hay ninguna IA que acabe este circuito con este coche';
     $('rival-options').replaceChildren(
       this.#option('record', 'Mi mejor tiempo', record?.time, record ? 'Tu propio fantasma' : needsRecord, Boolean(record)),
       this.#option('similar', 'IA de tu nivel', lap?.time,
@@ -130,8 +131,9 @@ export class RivalPicker {
   }
 
   #customOptions() {
-    const { store, track, duels } = this.app;
-    const models = store.models.filter(isCompatible);
+    const { store, track, duels, vehicle } = this.app;
+    // Solo vueltas del mismo coche: las de otro no serían comparables.
+    const models = store.models.filter((m) => isCompatible(m) && vehicleIdOf(m) === vehicle.id);
     const local = models.filter((m) => m.trackId === track.id), foreign = models.filter((m) => m.trackId !== track.id);
     const rows = [
       ...(this.record ? [this.#ghostRow(this.record.id, 'Tu récord', this.record.time,
@@ -148,7 +150,7 @@ export class RivalPicker {
   }
 
   async #modelGhost({ id }) {
-    const ghost = ghostFromModel(await this.app.store.loadModel(id), this.app.track.def);
+    const ghost = ghostFromModel(await this.app.store.loadModel(id), this.app.track);
     return ghost && openGhost(ghost);
   }
 

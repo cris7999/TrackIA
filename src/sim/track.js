@@ -1,4 +1,5 @@
-import { CONTACT, PHYSICS, PHYSICS_VERSION, VEHICLE } from './config.js';
+import { CONTACT, PHYSICS_VERSION, SLIPSTREAM, WORLD } from './config.js';
+import { DEFAULT_VEHICLE } from './vehicles.js';
 
 const SAMPLE_SPACING = 2; // m entre muestras del eje
 const FINE_SPACING = 0.5; // m del trazado intermedio que se suaviza
@@ -109,8 +110,9 @@ function hashString(text) {
 /**
  * Convierte la definición en arrays planos muestreados a distancia constante.
  * El plano de simulación es (x, y) con giro antihorario positivo; `h` es la altura.
+ * @param vehicle coche con el que se corre: no cambia el trazado, pero sí la huella de los tiempos
  */
-export function buildTrack(def) {
+export function buildTrack(def, vehicle = DEFAULT_VEHICLE) {
   const blocks = parseLayout(def.layout);
   const { points, end } = traceBlocks(blocks, def.unit);
   if (Math.hypot(end.x, end.y) > 1e-6 || end.dir !== 0 || Math.abs(end.h) > 1e-6) {
@@ -184,7 +186,7 @@ export function buildTrack(def) {
   const checkpoints = new Float64Array(cpCount); // el último es la meta
   for (let i = 0; i < cpCount; i++) checkpoints[i] = (length * (i + 1)) / cpCount;
 
-  return {
+  return withVehicle({
     id: def.id,
     def,
     blocks,
@@ -193,10 +195,19 @@ export function buildTrack(def) {
     halfRoad,
     halfTotal: halfRoad + def.shoulder,
     checkpoints,
-    /** Identifica geometría + física: los tiempos solo son comparables si coincide. */
+  }, vehicle);
+}
+
+/** El mismo circuito para otro coche: comparte los arrays y solo cambia la huella. */
+export function withVehicle(track, vehicle) {
+  const { def } = track;
+  return {
+    ...track,
+    vehicle,
+    /** Identifica geometría + física + coche: los tiempos solo son comparables si coincide. */
     hash: hashString(JSON.stringify([
-      PHYSICS_VERSION, PHYSICS, VEHICLE, def.layout, def.unit, def.roadWidth, def.shoulder, def.checkpoints, def.banking ?? 0,
-      ...(def.mode === 'carrera' ? [CONTACT] : []),
+      PHYSICS_VERSION, WORLD, vehicle.tuning, def.layout, def.unit, def.roadWidth, def.shoulder, def.checkpoints, def.banking ?? 0,
+      ...(def.mode === 'carrera' ? [CONTACT, SLIPSTREAM] : []),
     ])),
   };
 }
@@ -223,8 +234,8 @@ export function nearestSegment(track, x, y, index) {
  */
 export function kerbHeight(track, kerb, edge) {
   const beyond = edge - track.halfRoad;
-  const shape = beyond < 0 ? 1 + beyond / PHYSICS.kerbWidth : 1 - beyond / (track.halfTotal - track.halfRoad);
-  return shape > 0 ? PHYSICS.kerbRise * kerb * shape : 0;
+  const shape = beyond < 0 ? 1 + beyond / WORLD.kerbWidth : 1 - beyond / (track.halfTotal - track.halfRoad);
+  return shape > 0 ? WORLD.kerbRise * kerb * shape : 0;
 }
 
 /** Fracción [0, 1] recorrida del tramo `i`. */

@@ -12,10 +12,13 @@ const BASE_OPACITY = 0.42;
 
 /** Fantasmas semitransparentes que reproducen vueltas grabadas. */
 export class GhostCars {
-  /** @param ghosts resultado de `openGhost`, con `color` */
-  constructor(scene, ghosts) {
-    this.bodyGeometry = createBodyGeometry();
-    this.wheelGeometry = createWheelSetGeometry();
+  /**
+   * @param ghosts resultado de `openGhost`, con `color`
+   * @param vehicle coche con el que se hicieron esas vueltas
+   */
+  constructor(scene, ghosts, vehicle) {
+    this.bodyGeometry = createBodyGeometry(vehicle);
+    this.wheelGeometry = createWheelSetGeometry(vehicle);
     this.cars = ghosts.map((ghost) => {
       const material = new THREE.MeshLambertMaterial({
         vertexColors: true, color: ghost.color, transparent: true, opacity: BASE_OPACITY, depthWrite: false,

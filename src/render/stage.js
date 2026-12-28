@@ -59,7 +59,7 @@ export class Stage {
   }
 
   setTrack(track) {
-    if (this.scenery?.track.hash === track.hash && this.scenery.track.id === track.id) return this.scenery;
+    if (this.scenery?.track.id === track.id) return this.scenery; // cambiar de coche no cambia el escenario
     this.scenery?.dispose();
     this.scenery = new TrackScenery(track);
     this.scene.add(this.scenery.group);

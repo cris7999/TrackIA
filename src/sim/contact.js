@@ -1,18 +1,16 @@
-import { CONTACT as C, VEHICLE as V } from './config.js';
+import { CONTACT as C } from './config.js';
 
-const INV_MASS = 1 / V.mass;
-const INV_INERTIA = C.yawFactor / V.yawInertia;
 const PASSES = 4; //        repasos por tick: bastan para montoneras de varios coches
-const REACH = Math.hypot(C.halfLength + C.centerOffset, C.halfWidth) + 0.5; // m que ocupa como mucho, con holgura
-const REACH2 = (2 * REACH) ** 2;
+/** Metros que ocupa un coche como mucho desde su centro de gravedad, con holgura. */
+const reach = ({ halfLength, centerOffset, halfWidth }) => halfLength + Math.abs(centerOffset) + halfWidth * 0.3 + 0.5;
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
 /** Resultado del último `overlap`; se reutiliza para no reservar memoria. */
 const hit = { nx: 0, ny: 0, depth: 0, px: 0, py: 0 };
 
 /** Medio tamaño de la caja de un coche proyectada sobre la dirección (x, y). */
-const extent = (cos, sin, x, y) =>
-  C.halfLength * Math.abs(cos * x + sin * y) + C.halfWidth * Math.abs(cos * y - sin * x);
+const extent = (body, cos, sin, x, y) =>
+  body.halfLength * Math.abs(cos * x + sin * y) + body.halfWidth * Math.abs(cos * y - sin * x);
 
 /**
  * ¿Se solapan las cajas de `a` y `b`? Ejes separadores: se prueban los cuatro lados y se queda con
@@ -21,14 +19,15 @@ const extent = (cos, sin, x, y) =>
  */
 export function overlap(a, b) {
   const ca = Math.cos(a.heading), sa = Math.sin(a.heading), cb = Math.cos(b.heading), sb = Math.sin(b.heading);
-  const dx = b.x + cb * C.centerOffset - a.x - ca * C.centerOffset;
-  const dy = b.y + sb * C.centerOffset - a.y - sa * C.centerOffset;
+  const A = a.vehicle, B = b.vehicle;
+  const dx = b.x + cb * B.centerOffset - a.x - ca * A.centerOffset;
+  const dy = b.y + sb * B.centerOffset - a.y - sa * A.centerOffset;
   let depth = Infinity;
   for (let k = 0; k < 4; k++) {
     const c = k < 2 ? ca : cb, s = k < 2 ? sa : sb;
     const x = k % 2 ? -s : c, y = k % 2 ? c : s;
     const distance = dx * x + dy * y;
-    const inside = extent(ca, sa, x, y) + extent(cb, sb, x, y) - Math.abs(distance);
+    const inside = extent(A, ca, sa, x, y) + extent(B, cb, sb, x, y) - Math.abs(distance);
     if (inside <= 0) return 0;
     if (inside < depth) {
       const sign = distance < 0 ? -1 : 1;
@@ -38,19 +37,20 @@ export function overlap(a, b) {
   hit.depth = depth;
   // Punto de contacto: centro de la zona común a lo largo del borde. Varía sin saltos.
   const { nx, ny } = hit, tx = -ny, ty = nx;
-  const ax = a.x + ca * C.centerOffset, ay = a.y + sa * C.centerOffset;
-  const ea = extent(ca, sa, tx, ty), eb = extent(cb, sb, tx, ty), along = dx * tx + dy * ty;
+  const ax = a.x + ca * A.centerOffset, ay = a.y + sa * A.centerOffset;
+  const ea = extent(A, ca, sa, tx, ty), eb = extent(B, cb, sb, tx, ty), along = dx * tx + dy * ty;
   const middle = (Math.max(-ea, along - eb) + Math.min(ea, along + eb)) / 2;
-  const out = extent(ca, sa, nx, ny) - depth / 2;
+  const out = extent(A, ca, sa, nx, ny) - depth / 2;
   hit.px = ax + nx * out + tx * middle;
   hit.py = ay + ny * out + ty * middle;
   return depth;
 }
 
 function push(car, jx, jy, rx, ry) {
-  car.vx += jx * INV_MASS;
-  car.vy += jy * INV_MASS;
-  car.yawRate += clamp((rx * jy - ry * jx) * INV_INERTIA, -C.maxYawKick, C.maxYawKick);
+  const { mass, yawInertia } = car.vehicle;
+  car.vx += jx / mass;
+  car.vy += jy / mass;
+  car.yawRate += clamp((rx * jy - ry * jx) * (C.yawFactor / yawInertia), -C.maxYawKick, C.maxYawKick);
 }
 
 /** Impulso entre dos coches en `hit`. Devuelve la velocidad de choque (m/s), 0 si ya se separan. */
@@ -62,7 +62,8 @@ function bounce(a, b) {
   const closing = -(vx * nx + vy * ny);
   if (closing <= 0) return 0;
   const la = rax * ny - ray * nx, lb = rbx * ny - rby * nx;
-  const mass = 1 / (2 * INV_MASS + (la * la + lb * lb) * INV_INERTIA);
+  const A = a.vehicle, B = b.vehicle;
+  const mass = 1 / (1 / A.mass + 1 / B.mass + C.yawFactor * ((la * la) / A.yawInertia + (lb * lb) / B.yawInertia));
   const j = (1 + (closing > 1 ? C.restitution : 0)) * closing * mass; // los roces no rebotan
   const slide = -vx * ny + vy * nx;
   const f = clamp(-slide * mass, -C.friction * j, C.friction * j);
@@ -74,26 +75,26 @@ function bounce(a, b) {
 
 /** Mantiene el coche entre los muros. Devuelve la velocidad con que los golpea. */
 export function resolveWall(car) {
-  const t = car.track;
-  if (Math.abs(car.offset) < t.halfTotal - C.wallMargin - REACH) return 0; // lo normal: ni se acerca
+  const t = car.track, V = car.vehicle;
+  if (Math.abs(car.offset) < t.halfTotal - C.wallMargin - reach(V)) return 0; // lo normal: ni se acerca
   const i = car.index, dx = t.dirX[i], dy = t.dirY[i];
   const cos = Math.cos(car.heading), sin = Math.sin(car.heading);
-  const cx = car.x + cos * C.centerOffset, cy = car.y + sin * C.centerOffset;
+  const cx = car.x + cos * V.centerOffset, cy = car.y + sin * V.centerOffset;
   const lateral = dx * (cy - t.py[i]) - dy * (cx - t.px[i]), side = lateral < 0 ? -1 : 1;
   // Normal del muro, hacia fuera de la pista.
   const nx = -dy * side, ny = dx * side;
-  const depth = Math.abs(lateral) + extent(cos, sin, nx, ny) - (t.halfTotal - C.wallMargin);
+  const depth = Math.abs(lateral) + extent(V, cos, sin, nx, ny) - (t.halfTotal - C.wallMargin);
   if (depth <= 0) return 0;
   car.x -= nx * depth;
   car.y -= ny * depth;
   // Golpea la esquina más salida; de costado, el centro del lateral.
   const f = cos * nx + sin * ny, l = cos * ny - sin * nx;
-  const ex = C.halfLength * clamp(f * 6, -1, 1), ey = C.halfWidth * clamp(l * 6, -1, 1);
-  const rx = cos * (ex + C.centerOffset) - sin * ey, ry = sin * (ex + C.centerOffset) + cos * ey;
+  const ex = V.halfLength * clamp(f * 6, -1, 1), ey = V.halfWidth * clamp(l * 6, -1, 1);
+  const rx = cos * (ex + V.centerOffset) - sin * ey, ry = sin * (ex + V.centerOffset) + cos * ey;
   const vx = car.vx - car.yawRate * ry, vy = car.vy + car.yawRate * rx;
   const closing = vx * nx + vy * ny;
   if (closing <= 0) return 0;
-  const arm = rx * ny - ry * nx, mass = 1 / (INV_MASS + arm * arm * INV_INERTIA);
+  const arm = rx * ny - ry * nx, mass = 1 / (1 / V.mass + (arm * arm * C.yawFactor) / V.yawInertia);
   const j = (1 + (closing > 1 ? C.wallRestitution : 0)) * closing * mass;
   const slide = -vx * ny + vy * nx, limit = C.wallFriction * j;
   const g = clamp(-slide * mass, -limit, limit);
@@ -108,7 +109,7 @@ export function resolveWall(car) {
  * @param onHit (a, b, velocidad) una vez por pareja y tick; b = -1 si es el muro
  */
 export function resolveContacts(cars, solid, onHit) {
-  const n = cars.length;
+  const n = cars.length, near = 2 * reach(cars[0].vehicle), near2 = near * near;
   let touched = 0; // máscara de coches movidos
   for (let pass = 0; pass < PASSES; pass++) {
     let any = false;
@@ -117,7 +118,7 @@ export function resolveContacts(cars, solid, onHit) {
       for (let b = a + 1; b < n; b++) {
         if (!solid[b]) continue;
         const A = cars[a], B = cars[b], dx = B.x - A.x, dy = B.y - A.y;
-        if (dx * dx + dy * dy > REACH2 || !overlap(A, B)) continue;
+        if (dx * dx + dy * dy > near2 || !overlap(A, B)) continue;
         any = true;
         touched |= (1 << a) | (1 << b);
         const half = hit.depth / 2, { nx, ny } = hit;

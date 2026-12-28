@@ -8,6 +8,7 @@ import { GapClock, GrandPrix } from '../sim/grand-prix.js';
 import { Crew } from '../ai/racing/crew.js';
 import { RACER_SIZE } from '../ai/racing/race-driver.js';
 import { ChaseCamera } from '../render/chase-camera.js';
+import { AirLines } from '../render/air-lines.js';
 import { PLAYER_COLOR } from '../render/car-mesh.js';
 import { roughness } from '../render/car-pose.js';
 import { Pack } from '../render/pack.js';
@@ -40,24 +41,29 @@ export class GrandPrixMode {
 
   /**
    * @param options.racers {racers, count} pilotos de un modelo de carrera
+   * @param options.guests {vehicle, racers} otro coche de la categoría y sus pilotos: uno de cada dos rivales lo lleva
    * @param options.rivals número de rivales
    * @param options.slot puesto de salida del jugador, 0 = pole
    * @param options.caution prudencia de los rivales: 0 = al límite (ver `RaceDriver.decide`)
    */
   enter(options) {
-    const { stage, track } = this.app, { rivals, laps, returnTo = 'menu' } = options;
+    const { stage, track } = this.app, { rivals, laps, guests = null, returnTo = 'menu' } = options;
     this.options = options;
     this.returnTo = returnTo;
     this.track = track;
     this.entries = [{ name: 'Tú', color: PLAYER_COLOR, label: false },
       ...RIVALS.slice(0, rivals).map(([name, color]) => ({ name, color, label: true }))];
-    this.race = new GrandPrix(track, rivals + 1, laps);
+    // Con parrilla mixta se alternan: el primer rival lleva el otro coche, el segundo el del jugador…
+    this.vehicles = this.entries.map((_, i) => (guests && i % 2 ? guests.vehicle : track.vehicle));
+    this.race = new GrandPrix(track, rivals + 1, laps, this.vehicles);
+    this.camera.setCar(track.vehicle);
     this.crew = new Crew(this.race);
     this.clock = new GapClock(this.race);
     this.race.onContact = (a, b, speed) => { if (a === PLAYER || b === PLAYER) this.#jolt(speed); };
     this.race.onWall = (a, speed) => { if (a === PLAYER) this.#jolt(speed); };
     this.pack = new Pack(stage.scene, this.race, this.entries);
     this.skids = this.race.cars.map(() => new SkidMarks(stage.scene));
+    this.air = new AirLines(stage.scene);
     stage.setInset(0);
     this.map = new MiniMap(track, 170, 150, { outlined: true });
     $('hud-map').replaceChildren(this.map.element);
@@ -76,12 +82,14 @@ export class GrandPrixMode {
     $('hud').classList.remove('racing');
     this.pack.dispose();
     for (const skids of this.skids) skids.dispose();
+    this.air.dispose();
+    $('hud-tow').classList.remove('on');
   }
 
   restart() {
     overlay.hide();
     this.table = null;
-    const { race, crew, options } = this, { racers, count } = options.racers;
+    const { race, crew, options } = this;
     // El jugador sale donde ha elegido y los rivales ocupan el resto, barajados.
     const others = race.cars.map((_, i) => i).slice(1);
     for (let i = others.length - 1; i > 0; i--) {
@@ -94,6 +102,7 @@ export class GrandPrixMode {
     race.reset(slots);
     crew.release(PLAYER);
     others.forEach((car, k) => {
+      const { racers, count } = car % 2 && options.guests ? options.guests.racers : options.racers;
       // Pequeñas diferencias de ritmo: que no vayan todos en fila.
       crew.assign(car, racers, (k % count) * RACER_SIZE, options.caution + (SPREAD * k) / others.length);
     });
@@ -151,6 +160,12 @@ export class GrandPrixMode {
 
   #jolt(speed) { this.shake = Math.min(Math.max(this.shake, speed / 6), 1.5); }
 
+  /** En parrilla mixta se indica la tracción de cada uno. */
+  #nameOf(i) {
+    const { name } = this.entries[i];
+    return this.options.guests ? `${name} · ${this.vehicles[i].drive}` : name;
+  }
+
   // --- Bucle ---
 
   update(dt) {
@@ -162,6 +177,7 @@ export class GrandPrixMode {
     this.pack.draw(this.accumulator / DT, this.paused ? 0 : dt, own.pose);
     this.shake *= Math.exp(-7 * dt);
     this.camera.follow(own.pose, car.forwardSpeed, dt, Math.max(roughness(car), this.shake * 2));
+    this.air.update(own.model.group, this.done ? 0 : car.wake, car.forwardSpeed, this.paused ? 0 : dt);
     this.#updateHud(dt);
   }
 
@@ -207,7 +223,7 @@ export class GrandPrixMode {
     order.forEach((i, k) => {
       const { place: number, name, gap, element } = this.rows[k];
       setText(number, String(k + 1));
-      setText(name, this.entries[i].name);
+      setText(name, this.#nameOf(i));
       setText(gap, k === 0 ? (race.time[i] ? formatTime(race.time[i]) : 'Líder') : started ? `+${clock.between(order[0], i).toFixed(1)}` : '');
       element.style.setProperty('--c', this.entries[i].color);
       element.classList.toggle('you', i === PLAYER);
@@ -231,6 +247,7 @@ export class GrandPrixMode {
     const { race } = this, car = race.cars[PLAYER];
     setText($('hud-speed'), String(Math.round(Math.abs(car.forwardSpeed) * 3.6)));
     this.pack.cars.forEach((c, i) => this.map.move(this.dots[i], c.pose));
+    this.#showTow(car);
     let text = '', small = false;
     if (this.countdown > 0) text = String(Math.ceil(this.countdown));
     else if (race.seconds < 0.8) text = '¡Ya!';
@@ -243,6 +260,17 @@ export class GrandPrixMode {
     message.classList.toggle('small', small);
     if ((this.hudTimer -= dt) <= 0) this.#refreshHud();
     if (this.keysTimer > 0 && (this.keysTimer -= dt) <= 0) $('hud-keys').classList.add('faded');
+  }
+
+  /** Rebufo: cuánto se aprovecha. En curva, si el aire sucio quita agarre, avisa de eso. */
+  #showTow(car) {
+    const tow = $('hud-tow'), on = !this.done && car.wake > (tow.classList.contains('on') ? 0.08 : 0.15);
+    tow.classList.toggle('on', on);
+    if (!on) return;
+    const dirty = car.downforceLoss > 0.05 && Math.abs(car.yawRate) > 0.25;
+    tow.classList.toggle('dirty', dirty);
+    setText($('hud-tow-name'), dirty ? 'Aire sucio' : 'Rebufo');
+    tow.style.setProperty('--tow', `${Math.round(100 * (dirty ? car.downforceLoss / car.vehicle.dirtyAir : car.wake))}%`);
   }
 
   // --- Clasificación final ---
@@ -264,9 +292,9 @@ export class GrandPrixMode {
 
   /** Se rellena sola a medida que llegan los demás. */
   #fillTable() {
-    const { race, entries } = this, winner = race.time[race.order[0]];
+    const { race } = this, winner = race.time[race.order[0]];
     this.table.replaceChildren(...race.order.map((i, k) => h('tr', { className: i === PLAYER ? 'you' : '' },
-      h('td', {}, `${k + 1}. ${entries[i].name}`),
+      h('td', {}, `${k + 1}. ${this.#nameOf(i)}`),
       h('td', {}, !race.time[i] ? 'En pista' : k === 0 ? formatTime(winner) : `+${(race.time[i] - winner).toFixed(3)}`),
       h('td', {}, race.bestLap[i] ? formatTime(race.bestLap[i]) : '–'))));
   }

@@ -1,8 +1,9 @@
 import { $ } from './ui/dom.js';
 import { overlay } from './ui/overlay.js';
 import { openStore, preferences } from './storage/store.js';
-import { buildTrack } from './sim/track.js';
+import { buildTrack, withVehicle } from './sim/track.js';
 import { TIME_TRIAL, getTrackDef, tracksFor } from './sim/tracks.js';
+import { VEHICLES, getVehicle } from './sim/vehicles.js';
 import { Stage } from './render/stage.js';
 import { Duels } from './modes/duels.js';
 import { MenuMode } from './modes/menu-mode.js';
@@ -17,7 +18,8 @@ class App {
     this.stage = stage;
     this.store = store;
     this.duels = new Duels(store);
-    this.tracks = new Map();
+    this.tracks = new Map(); // «circuito/coche» → circuito listo para ese coche
+    this.vehicle = getVehicle(preferences.get('vehicle', ''));
     this.selectTrack(preferences.get('track', 'valle'));
     this.modes = {
       menu: new MenuMode(this),
@@ -29,15 +31,27 @@ class App {
     this.mode = null;
   }
 
-  trackFor(id) {
-    if (!this.tracks.has(id)) this.tracks.set(id, buildTrack(getTrackDef(id)));
-    return this.tracks.get(id);
+  /** Circuito con el coche elegido. Su huella (`hash`) separa récords, fantasmas e IAs de cada coche. */
+  trackFor(id, vehicle = this.vehicle) {
+    const key = `${id}/${vehicle.id}`;
+    if (!this.tracks.has(key)) {
+      const built = this.tracks.get(id) ?? buildTrack(getTrackDef(id));
+      this.tracks.set(id, built).set(key, withVehicle(built, vehicle));
+    }
+    return this.tracks.get(key);
   }
 
   selectTrack(id) {
     this.track = this.trackFor(getTrackDef(id).id);
     this.stage.setTrack(this.track);
     preferences.set('track', this.track.id);
+  }
+
+  /** Cambia de coche en el mismo circuito: el escenario no se toca. */
+  selectVehicle(id) {
+    this.vehicle = getVehicle(id);
+    this.track = this.trackFor(this.track.id);
+    preferences.set('vehicle', this.vehicle.id);
   }
 
   go(name, options) {
@@ -72,7 +86,9 @@ async function start() {
   addEventListener('keyup', (e) => app.mode.onKey(e, false));
   addEventListener('blur', () => app.mode.onBlur?.());
   // Si se ha retocado la física, los tiempos de las IAs guardadas se recalculan aquí.
-  for (const { id } of tracksFor(TIME_TRIAL)) await app.duels.prepare(app.trackFor(id)).catch(console.warn);
+  for (const vehicle of VEHICLES) {
+    for (const { id } of tracksFor(TIME_TRIAL)) await app.duels.prepare(app.trackFor(id, vehicle)).catch(console.warn);
+  }
   app.go('menu');
 
   let last = performance.now();

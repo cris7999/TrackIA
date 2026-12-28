@@ -1,4 +1,4 @@
-import { DT, PHYSICS, TICK_RATE } from './config.js';
+import { DT, TICK_RATE, WORLD } from './config.js';
 import { Car } from './car.js';
 import { LapTracker } from './lap.js';
 import { Recorder } from './recording.js';
@@ -52,7 +52,7 @@ export class Race {
     const { car } = this;
     car.x += car.vx * DT;
     car.y += car.vy * DT;
-    car.h -= PHYSICS.gravity * 1.6 * this.falling * DT * DT;
+    car.h -= WORLD.gravity * 1.6 * this.falling * DT * DT;
     if (++this.falling > FALL_TICKS) this.respawn();
   }
 

@@ -5,7 +5,7 @@ import { preferences } from '../storage/store.js';
 import { openGhost } from '../sim/ghost.js';
 import { getTrackDef } from '../sim/tracks.js';
 import { DEFAULT_REWARD } from '../ai/fitness.js';
-import { ghostFromModel, isCompatible } from '../ai/model.js';
+import { belongsTo, ghostFromModel, isCompatible, vehicleNameOf } from '../ai/model.js';
 import { isRaceModel } from '../ai/racing/race-model.js';
 import { EvaluatorPool, browserWorker } from '../ai/pool.js';
 import { Trainer } from '../ai/trainer.js';
@@ -39,7 +39,7 @@ const REWARD_LABELS = {
 export class TrainingMode {
   constructor(app) {
     this.app = app;
-    this.sessions = new Map(); // circuito → Trainer; sobreviven a salir del modo
+    this.sessions = new Map(); // huella de circuito y coche → Trainer; sobreviven a salir del modo
     this.speed = 1;
     this.view = 'follow';
     this.running = false;
@@ -52,17 +52,18 @@ export class TrainingMode {
     addEventListener('beforeunload', (event) => { if (this.unsaved) event.preventDefault(); });
   }
 
-  get trainer() { return this.sessions.get(this.app.track.id); }
+  get trainer() { return this.sessions.get(this.app.track.hash); }
 
   enter() {
     const { stage, track } = this.app;
     this.pool ??= new EvaluatorPool(browserWorker, this.threads);
-    this.swarm = new Swarm(stage.scene, MAX_VISIBLE);
+    this.swarm = new Swarm(stage.scene, MAX_VISIBLE, track.vehicle);
+    this.camera.setCar(track.vehicle);
     this.swarm.setVisible(this.visible);
     stage.setInset(innerWidth > 820 ? PANEL_WIDTH : 300);
     if (this.trainer) this.trainer.setReward(this.reward); // reconfigura el pool para este circuito
     else this.#install(null);
-    $('train-title').textContent = `Entrenar en ${track.def.name}`;
+    $('train-title').textContent = `${track.def.name} · ${track.vehicle.name}`;
     $('training').hidden = false;
     $('load-list').hidden = $('save-form').hidden = true;
     this.queued = this.trainer.last?.chunks ? this.trainer.last : null;
@@ -164,9 +165,9 @@ export class TrainingMode {
   /** Crea un entrenador nuevo, opcionalmente a partir de un modelo guardado. */
   #install(model) {
     const trainer = new Trainer({
-      trackDef: this.app.track.def, pool: this.pool, populationSize: this.populationSize, reward: this.reward, model,
+      track: this.app.track, pool: this.pool, populationSize: this.populationSize, reward: this.reward, model,
     });
-    this.sessions.set(this.app.track.id, trainer);
+    this.sessions.set(this.app.track.hash, trainer);
     this.unsaved = false;
     this.queued = null;
     this.swarm.clear();
@@ -297,7 +298,7 @@ export class TrainingMode {
   #openSave() {
     $('load-list').hidden = true;
     $('save-form').hidden = false;
-    $('save-name').value = `IA ${this.app.track.def.name} g${this.trainer.generation}`;
+    $('save-name').value = `IA ${this.app.track.def.name} ${this.app.vehicle.name} g${this.trainer.generation}`;
     $('save-name').select();
   }
 
@@ -317,12 +318,12 @@ export class TrainingMode {
 
   #buildLoadList() {
     const { store, track } = this.app;
-    const here = (m) => (isCompatible(m) ? 0 : 2) + (m.trackId === track.id ? 0 : 1);
+    const here = (m) => (isCompatible(m) ? 0 : 4) + (vehicleNameOf(m) === track.vehicle.name ? 0 : 2) + (m.trackId === track.id ? 0 : 1);
     const models = store.models.filter((m) => !isRaceModel(m)).sort((a, b) => here(a) - here(b));
     if (!models.length) this.#note('No hay ninguna IA guardada todavía.');
     $('load-list').replaceChildren(...models.map((m) => {
       const usable = isCompatible(m);
-      const detail = `${getTrackDef(m.trackId).name} · gen. ${formatInt(m.generation)}${usable ? '' : ' · física anterior'}`;
+      const detail = `${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · gen. ${formatInt(m.generation)}${usable ? '' : ' · física anterior'}`;
       return h('li', {},
         h('button', { type: 'button', disabled: !usable, onclick: () => this.#load(m) },
           h('span', {}, m.name),
@@ -332,15 +333,15 @@ export class TrainingMode {
     }));
   }
 
-  async #load({ id, name, trackId }) {
+  async #load({ id, name }) {
     if (this.unsaved && !confirm('Se perderá el entrenamiento sin guardar. ¿Cargar de todos modos?')) return;
     try {
       const model = await this.app.store.loadModel(id);
       this.#install(model);
       $('load-list').hidden = true;
-      this.#note(trackId === this.app.track.id
+      this.#note(belongsTo(model, this.app.track)
         ? `«${name}» cargada. Pulsa Iniciar para seguir mejorándola.`
-        : `«${name}» viene de otro circuito: parte de lo que ya sabe.`);
+        : `«${name}» viene de otro circuito o de otro coche: parte de lo que ya sabe.`);
     } catch (error) {
       this.#note(`No se pudo cargar: ${error.message}`, true);
     }
@@ -359,7 +360,7 @@ export class TrainingMode {
 
   #challenge() {
     const model = this.trainer.toModel(`IA gen. ${this.trainer.generation}`);
-    const ghost = ghostFromModel(model, this.app.track.def);
+    const ghost = ghostFromModel(model, this.app.track);
     if (!ghost) return this.#note('Esta IA todavía no llega a la meta.', true);
     this.app.go('race', { ghosts: [{ ...openGhost(ghost), color: GHOST_COLORS[0] }], returnTo: 'train' });
   }

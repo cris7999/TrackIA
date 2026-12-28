@@ -1,7 +1,6 @@
-import { buildTrack } from '../../sim/track.js';
 import { createRng, Population } from '../genetic.js';
 import { History } from '../history.js';
-import { modelElites } from '../model.js';
+import { belongsTo, modelElites } from '../model.js';
 import { soloLap } from './crew.js';
 import { PACE_SIZE, RACER_SIZE, TRAFFIC_SIZE } from './race-driver.js';
 import { HEAT, PHASES, heatsPerRound } from './race-evaluator.js';
@@ -22,8 +21,9 @@ const LEAST = [200, 60], PATIENCE = [70, 0], IMPROVEMENT = 1.002;
  * modelo de contrarreloj, aprovecha lo que ya sabe y empieza la fase 1 desde él.
  */
 export class RaceTrainer {
-  constructor({ trackDef, pool, populationSize = 200, reward = RACE_REWARD, seed = Date.now(), model = null }) {
-    this.track = buildTrack(trackDef);
+  /** @param track circuito, con el coche que se va a entrenar (ver `withVehicle`) */
+  constructor({ track, pool, populationSize = 200, reward = RACE_REWARD, seed = Date.now(), model = null }) {
+    this.track = track;
     this.pool = pool;
     this.reward = { ...RACE_REWARD, ...reward };
     this.populationSize = populationSize;
@@ -38,21 +38,21 @@ export class RaceTrainer {
       this.#startPhase(0, new Population(populationSize, PACE_SIZE, createRng(this.seed)));
       if (model) { const { genomes, count } = modelElites(model); this.population.seedFrom(genomes, count); }
     }
-    pool.configure(trackDef, this.reward, 'carrera');
+    pool.configure(track, this.reward, 'carrera');
   }
 
   get phaseInfo() { return PHASES[this.phase]; }
 
   setReward(reward) {
     this.reward = { ...this.reward, ...reward };
-    this.pool.configure(this.track.def, this.reward, 'carrera');
+    this.pool.configure(this.track, this.reward, 'carrera');
   }
 
   #resume(model) {
     const { racers } = modelRacers(model);
     this.pace = racers.slice(0, PACE_SIZE);
     this.#startPhase(PHASES.length - 1, this.#strategy(racers.slice(PACE_SIZE, RACER_SIZE), WIDEN_SIGMA));
-    if (model.trackId !== this.track.id) return;
+    if (!belongsTo(model, this.track)) return;
     this.generation = model.generation;
     this.history = new History(structuredClone(model.history));
   }

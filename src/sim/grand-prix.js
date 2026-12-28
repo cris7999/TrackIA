@@ -1,13 +1,13 @@
-import { CONTACT, DT, TICK_RATE } from './config.js';
+import { DT, TICK_RATE } from './config.js';
 import { Car } from './car.js';
 import { overlap, resolveContacts } from './contact.js';
+import { updateSlipstream } from './slipstream.js';
 
 export const MAX_CARS = 8;
 const GRID = Object.freeze({ first: 9, gap: 8, lateral: 3.6 }); // m: de la línea al primero, entre puestos, a cada lado
 const MARK_SPACING = 12; // m entre marcas de cronometraje
 const GHOST_TICKS = Math.round(1.5 * TICK_RATE); //  transparente tras recolocarse
 const LANE_MEMORY = 0.8; // s que se recuerda por dónde iba cada coche, para saber quién se ha cruzado
-const CAR_LENGTH = CONTACT.halfLength * 2;
 
 /** Casilla de parrilla: metros por detrás de la línea y a qué lado del eje. */
 export const gridPlace = (slot) => ({ back: GRID.first + slot * GRID.gap, lateral: slot % 2 ? -GRID.lateral : GRID.lateral });
@@ -15,13 +15,18 @@ export const gridPlace = (slot) => ({ back: GRID.first + slot * GRID.gap, latera
 /**
  * Carrera en grupo: varios coches que chocan, parrilla, vueltas, rebufo y clasificación. Sin render
  * ni IA: quien llama aporta los mandos de cada coche. La usan el juego y el entrenamiento.
+ * Los coches pueden ser distintos (tracción delantera y trasera), pero de la misma categoría: comparten medidas.
  */
 export class GrandPrix {
-  constructor(track, size, laps = 3) {
+  /** @param vehicles ficha de cada coche; si no se indica, todos llevan la del circuito */
+  constructor(track, size, laps = 3, vehicles = null) {
     this.track = track;
+    const { halfLength, halfWidth } = vehicles?.[0] ?? track.vehicle;
+    this.carLength = halfLength * 2;
+    this.carWidth = halfWidth * 2;
     this.size = size;
     this.laps = laps;
-    this.cars = Array.from({ length: size }, () => new Car(track));
+    this.cars = Array.from({ length: size }, (_, i) => new Car(track, vehicles?.[i] ?? track.vehicle));
     this.lane = new Float64Array(size); //      m del eje a los que venía circulando
     this.solid = new Uint8Array(size);
     this.ghost = new Int32Array(size); //       ticks de transparencia restantes
@@ -79,7 +84,7 @@ export class GrandPrix {
     car.vy = Math.sin(car.heading) * speed;
     car.forwardSpeed = speed;
     car.yawRate = speed * this.track.curvature[car.index];
-    car.draft = 0;
+    car.wake = car.draft = car.downforceLoss = 0;
     this.lane[i] = car.offset;
     this.progress[i] = progress;
     this.lastS[i] = car.s;
@@ -90,7 +95,7 @@ export class GrandPrix {
   step(controls) {
     const { cars, size } = this;
     this.ticks++;
-    this.#drafts();
+    updateSlipstream(this);
     for (let i = 0; i < size; i++) cars[i].step(controls[i]);
     this.#ghosts();
     resolveContacts(cars, this.solid, this.hit);
@@ -150,24 +155,6 @@ export class GrandPrix {
     return this.progress[a] > this.progress[b];
   }
 
-  /** Rebufo: menos resistencia del aire cuanto más cerca y más alineado se va detrás de otro. */
-  #drafts() {
-    const { cars, size } = this;
-    for (let a = 0; a < size; a++) {
-      let draft = 0;
-      if (cars[a].forwardSpeed > 15) {
-        for (let b = 0; b < size; b++) {
-          if (b === a) continue;
-          const gap = this.gap(a, b) - CAR_LENGTH;
-          if (gap < -1 || gap > CONTACT.draftLength) continue;
-          const aside = Math.abs(cars[b].offset - cars[a].offset) / CONTACT.draftWidth;
-          if (aside < 1) draft = Math.max(draft, (1 - Math.max(gap, 0) / CONTACT.draftLength) * (1 - aside * aside));
-        }
-      }
-      cars[a].draft = draft * CONTACT.draftMax;
-    }
-  }
-
   #ghosts() {
     for (let i = 0; i < this.size; i++) {
       if (this.solid[i]) continue;
@@ -198,7 +185,7 @@ export class GrandPrix {
    */
   blame(a, b) {
     const gap = this.gap(a, b);
-    if (Math.abs(gap) > CAR_LENGTH * 0.75) {
+    if (Math.abs(gap) > this.carLength * 0.75) {
       const f = gap > 0 ? b : a, r = gap > 0 ? a : b, front = this.cars[f], rear = this.cars[r];
       const across = lateralSpeed(front) * Math.sign(rear.offset - front.offset) - lateralSpeed(rear) * Math.sign(rear.offset - front.offset);
       let cut = Math.min(Math.max((across - 1.5) / 4, 0), 0.7);

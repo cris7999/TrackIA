@@ -52,7 +52,8 @@ export class RaceMode {
     this.record = store.record(track);
     this.newRecord = null;
     this.race = new Race(track);
-    this.playerCar = new PlayerCar(PLAYER_COLOR);
+    this.playerCar = new PlayerCar(track.vehicle, PLAYER_COLOR);
+    this.camera.setCar(track.vehicle);
     stage.scene.add(this.playerCar.group);
     this.duel = duel;
     this.skids = new SkidMarks(stage.scene);
@@ -70,7 +71,7 @@ export class RaceMode {
     const { track } = this;
     this.ghosts?.dispose();
     this.ghostList = ghosts;
-    this.ghosts = new GhostCars(this.app.stage.scene, ghosts);
+    this.ghosts = new GhostCars(this.app.stage.scene, ghosts, track.vehicle);
     this.timelines = ghosts.map((g) => buildTimeline(g, track));
     this.map = new MiniMap(track, 170, 150, { outlined: true });
     $('hud-map').replaceChildren(this.map.element);
@@ -338,7 +339,7 @@ export class RaceMode {
 
   #recordLine(time) {
     if (!this.previousRecord) {
-      return h('p', { className: 'note' }, 'Primer tiempo en este circuito: ya puedes medirte con una IA de tu nivel.');
+      return h('p', { className: 'note' }, 'Primer tiempo en este circuito con este coche: ya puedes medirte con una IA de tu nivel.');
     }
     const difference = time - this.previousRecord;
     return h('p', { className: `final-delta ${deltaClass(difference)}` },
