@@ -106,7 +106,7 @@ export class MenuMode {
         new MiniMap(track, 76, 64).element,
         h('div', {},
           h('h3', {}, def.name),
-          h('p', {}, `${racing ? `${def.roadWidth} m de ancho` : def.difficulty} · ${Math.round(track.length)} m`),
+          h('p', {}, `${def.difficulty} · ${Math.round(track.length)}${racing ? ` × ${def.roadWidth}` : ''} m`),
           racing ? h('p', { className: 'record' }, def.blurb) : h('p', { className: 'record' }, record ? `Tú ${formatTime(record.time)}` : 'Sin récord',
             best ? ` · IA ${formatTime(best.time)}` : ''),
         ));

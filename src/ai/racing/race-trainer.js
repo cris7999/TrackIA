@@ -13,8 +13,8 @@ const WIDEN_SIGMA = 0.08; //  exploración al cambiar de fase o retomar un model
 const SAVED_RACERS = 8; //     tantos como coches caben en la parrilla
 const EXAM_CANDIDATES = 24; // finalistas del examen que elige a los que se guardan
 const EXAM_ROUNDS = 16;
-/** Generaciones mínimas de cada fase, y cuántas sin mejorar un 0,3 % la dan por aprendida. */
-const LEAST = [120, 60], PATIENCE = [40, 0], IMPROVEMENT = 1.003;
+/** Generaciones mínimas de cada fase, y cuántas sin mejorar un 0,2 % la dan por aprendida. */
+const LEAST = [200, 60], PATIENCE = [70, 0], IMPROVEMENT = 1.002;
 
 /**
  * Entrenador de carrera, por fases (ver `PHASES`): primero evoluciona la red de ritmo en solitario;

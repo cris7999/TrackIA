@@ -26,7 +26,7 @@ export const GENOME_SIZE = genomeSize(NET_SHAPE);
 
 const INVERSE_WEIGHT = 1 / (VEHICLE.mass * PHYSICS.gravity);
 /** Punta real: donde la resistencia del aire iguala al motor. */
-const TOP_SPEED = (() => {
+export const TOP_SPEED = (() => {
   const { engineAccel, maxSpeed, airDrag } = PHYSICS, fade = engineAccel / maxSpeed;
   return airDrag > 0 ? (Math.sqrt(fade * fade + 4 * airDrag * engineAccel) - fade) / (2 * airDrag) : maxSpeed;
 })();

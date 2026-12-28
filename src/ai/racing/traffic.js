@@ -1,17 +1,18 @@
 import { CONTACT } from '../../sim/config.js';
+import { claim } from './give-room.js';
 
 /** Centros a menos de esta distancia (m a lo largo) = coches en paralelo, sin sitio para cruzarse. */
 export const BESIDE = CONTACT.halfLength * 2 + 0.7;
 const AHEAD_RANGE = 60, BEHIND_RANGE = 40, SIDE_RANGE = 8;
 const CAR_WIDTH = CONTACT.halfWidth * 2;
-export const TRAFFIC_INPUTS = 16;
+export const TRAFFIC_INPUTS = 18;
 
 /**
  * Cómo se ve la misma escena en un espejo: de qué entrada sale cada una y con qué signo. Los lados
- * (1, 5, 7) cambian de signo; los ángulos muertos y la pista libre se intercambian.
+ * (1, 5, 7) cambian de signo; los ángulos muertos, la pista libre y los derechos de paso se intercambian.
  */
-export const MIRROR_FROM = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10, 14, 13, 15];
-export const MIRROR_SIGN = [1, -1, 1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, 1, 1];
+export const MIRROR_FROM = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 9, 10, 14, 13, 15, 17, 16];
+export const MIRROR_SIGN = [1, -1, 1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
 
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -23,10 +24,16 @@ const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 export function senseTraffic(race, me, input, at) {
   const { cars, size, track } = race, car = cars[me], half = track.halfRoad;
   let ahead = -1, aheadGap = AHEAD_RANGE, second = -1, secondGap = AHEAD_RANGE, behind = -1, behindGap = BEHIND_RANGE;
+  let claimLeft = 0, claimRight = 0;
   let left = SIDE_RANGE, leftAt = 0, right = SIDE_RANGE, rightAt = 0;
   for (let j = 0; j < size; j++) {
     if (j === me) continue;
     const gap = race.gap(me, j);
+    if (gap < BESIDE && gap > -AHEAD_RANGE) {
+      const priority = claim(race, me, j);
+      if (cars[j].offset > car.offset) claimLeft = Math.max(claimLeft, priority);
+      else claimRight = Math.max(claimRight, priority);
+    }
     if (gap >= BESIDE) {
       if (gap < aheadGap) { second = ahead; secondGap = aheadGap; ahead = j; aheadGap = gap; }
       else if (gap < secondGap) { second = j; secondGap = gap; }
@@ -71,5 +78,7 @@ export function senseTraffic(race, me, input, at) {
   input[at + 13] = clamp(Math.min(half - car.offset - CONTACT.halfWidth, left) / half, 0, 2);
   input[at + 14] = clamp(Math.min(half + car.offset - CONTACT.halfWidth, right) / half, 0, 2);
   input[at + 15] = car.draft * 2;
+  // Carriles que ya son de otro, aunque solo asome el morro o esté a punto
+  input[at + 16] = claimLeft; input[at + 17] = claimRight;
   return Math.min(near * 4, 1);
 }

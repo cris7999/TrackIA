@@ -13,9 +13,10 @@ import { collectLaps, staleModels } from '../src/ai/rivals.js';
 import { EvaluatorPool } from '../src/ai/pool.js';
 import { Trainer } from '../src/ai/trainer.js';
 import { Crew, soloLap } from '../src/ai/racing/crew.js';
-import { PACE_SIZE, RACER_SIZE, RaceDriver, TRAFFIC_SIZE } from '../src/ai/racing/race-driver.js';
+import { PACE_SIZE, RACER_SIZE, RaceDriver, TRAFFIC_SIZE, createSeat } from '../src/ai/racing/race-driver.js';
 import { isRaceCompatible, modelRacers } from '../src/ai/racing/race-model.js';
 import { RACE_REWARD, Referee } from '../src/ai/racing/race-reward.js';
+import { ROOM, claim, giveRoom } from '../src/ai/racing/give-room.js';
 import { Strategy } from '../src/ai/racing/strategy.js';
 import { createRng } from '../src/ai/genetic.js';
 import { RaceTrainer } from '../src/ai/racing/race-trainer.js';
@@ -24,6 +25,13 @@ import { nodeWorker } from '../tools/node-pool.mjs';
 
 const def = tracksFor(GRID_RACE)[0], track = buildTrack(def);
 const STRAIGHT = track.length - 230; // comienzo de la recta de meta
+
+/** Pilotos que vienen con el juego para un circuito. */
+function shipped(id) {
+  const model = JSON.parse(readFileSync(new URL(`../data/models/base-${id}-parrilla.json`, import.meta.url), 'utf8'));
+  assert.equal(model.trackHash, buildTrack(TRACK_DEFS.find((d) => d.id === id)).hash);
+  return modelRacers(model);
+}
 
 /** Coches en la recta: [metros, lateral, velocidad, giro del morro]. */
 function scene(...cars) {
@@ -60,8 +68,16 @@ function roll(race, seconds) {
 test('cada circuito es de una sola modalidad y el de carrera es más ancho y sin saltos', () => {
   for (const d of TRACK_DEFS) assert.ok([TIME_TRIAL, GRID_RACE].includes(d.mode), d.id);
   assert.deepEqual(tracksFor(TIME_TRIAL).map((d) => d.id), ['valle', 'costa', 'cumbre']);
-  assert.ok(def.roadWidth >= 1.5 * Math.max(...tracksFor(TIME_TRIAL).map((d) => d.roadWidth)));
-  assert.ok(Math.max(...track.crest.map(Math.abs)) * 70 * 70 < 14 * 0.6, 'ni a fondo se despega del suelo');
+  assert.deepEqual(tracksFor(GRID_RACE).map((d) => d.id), ['ribera', 'llanura', 'cantera']);
+  const widest = Math.max(...tracksFor(TIME_TRIAL).map((d) => d.roadWidth));
+  for (const d of tracksFor(GRID_RACE)) {
+    assert.ok(d.roadWidth >= 1.5 * widest, d.id);
+    const t = buildTrack(d);
+    assert.ok(Math.max(...t.crest.map(Math.abs)) * 70 * 70 < 14 * 0.6, `${d.id}: ni a fondo se despega del suelo`);
+    // La parrilla de ocho y la salida caben en recta
+    const straight = t.curvature.slice(t.count - Math.ceil(75 / t.spacing), t.count);
+    assert.ok(Math.max(...straight.map(Math.abs)) < 0.002, `${d.id}: la parrilla está en curva`);
+  }
 });
 
 test('las huellas de contrarreloj no cambian: los récords guardados siguen valiendo', () => {
@@ -128,6 +144,102 @@ test('la culpa: en paralelo, de quien se cierra; por alcance, de quien va detrá
   assert.equal(behind.blame(1, 0), 0);
 });
 
+test('la culpa: si venían por carriles distintos y el de delante se cruza, es suya aunque le den por detrás', () => {
+  const race = scene([5, 0, 45], [0, 4, 50]);
+  race.place(0, STRAIGHT + 5, 3.4, 45); // ha invadido el carril de quien le adelantaba
+  race.lane[0] = 0;
+  assert.ok(race.blame(0, 1) >= 0.9);
+});
+
+test('derecho de paso: lo tiene quien va al lado o a punto de asomar por otro carril', () => {
+  assert.equal(claim(scene([0, 0, 50], [1, 4, 50]), 0, 1), 1, 'en paralelo');
+  assert.equal(claim(scene([0, 0, 50], [-4.5, 4, 50]), 0, 1), 1, 'solo asoma el morro');
+  const near = claim(scene([0, 0, 50], [-10, 4, 55]), 0, 1), far = claim(scene([0, 0, 50], [-15, 4, 55]), 0, 1);
+  assert.ok(near > far && far > 0, 'a punto de asomar, más cuanto más cerca');
+  assert.equal(claim(scene([0, 0, 50], [-30, 4, 55]), 0, 1), 0, 'todavía lejos: se puede defender');
+  assert.equal(claim(scene([0, 0, 50], [-10, 0.5, 55]), 0, 1), 0, 'justo detrás no hay carril que respetar');
+  assert.equal(claim(scene([0, 0, 50], [-10, 4, 45]), 0, 1), 0, 'si se queda atrás, tampoco');
+});
+
+test('dejar espacio: contiene a quien se cierra, por los dos lados, y no toca a quien mantiene su línea', () => {
+  const pace = new Float64Array(track.count).fill(80);
+  const act = (side, sideways, back = -3) => {
+    const race = scene([0, 0, 50], [back, side * 4.4, 53]), car = race.cars[0], i = car.index;
+    car.vx -= track.dirY[i] * sideways * side; car.vy += track.dirX[i] * sideways * side;
+    const controls = { ...createControls(), throttle: 1 };
+    giveRoom(race, 0, controls, pace);
+    return controls;
+  };
+  assert.deepEqual(act(1, 0), { ...createControls(), throttle: 1 });
+  const left = act(1, 4), right = act(-1, 4);
+  assert.ok(left.steer < -0.3 && Math.abs(left.steer + right.steer) < 1e-6, `${left.steer} ${right.steer}`);
+  assert.ok(act(1, 4, -11).steer < -0.1, 'también antes de que asome');
+  assert.equal(act(1, 4, -40).steer, 0, 'con el rival lejos es libre de moverse');
+});
+
+test('dejar espacio: por dentro de una curva y con alguien por fuera, afloja', () => {
+  const at = track.curvature.findIndex((k, i) => k > 0.015 && track.curvature[i + 10] > 0.015) * track.spacing;
+  const pace = new RaceDriver(track).pace.pace;
+  const act = (other) => {
+    const race = new GrandPrix(track, 2, 9);
+    race.clear();
+    const fast = pace[Math.round(at / track.spacing)] * 1.15;
+    race.place(0, at, 1, fast); race.place(1, at, 1 + other, fast);
+    race.settle();
+    const controls = { ...createControls(), throttle: 1 };
+    giveRoom(race, 0, controls, pace);
+    return controls;
+  };
+  assert.ok(act(-ROOM.beside).throttle < 0.5, 'coche por fuera');
+  assert.equal(act(ROOM.beside).throttle, 1, 'coche por dentro');
+});
+
+test('de morro contra el muro sabe salir solo, sin esperar a que lo recoloquen', () => {
+  for (const def of tracksFor(GRID_RACE)) {
+    const t = buildTrack(def), { racers } = shipped(def.id), race = new GrandPrix(t, 1, 99), crew = new Crew(race);
+    for (const side of [-1, 1]) for (const turn of [0.7, 1.2, 1.7]) for (const at of [0.1, 0.45, 0.8]) {
+      race.clear();
+      race.place(0, at * t.length, side * (t.halfTotal - 3));
+      race.cars[0].heading += side * turn;
+      race.settle();
+      crew.assign(0, racers);
+      crew.start();
+      const from = race.progress[0];
+      for (let q = 0; q < 8 * TICK_RATE; q++) { crew.think(); race.step(crew.controls); }
+      assert.equal(crew.rescues[0], 0, `${def.id} ${side} ${turn} ${at}`);
+      assert.ok(race.progress[0] - from > 80, `${def.id} ${side} ${turn} ${at}: ${race.progress[0] - from} m`);
+    }
+  }
+});
+
+test('un jugador que adelanta por su carril no se lleva golpes', () => {
+  for (const def of tracksFor(GRID_RACE)) {
+    const t = buildTrack(def), { racers, count } = shipped(def.id), race = new GrandPrix(t, 2, 99), crew = new Crew(race);
+    const pace = crew.driver.pace.pace, n = 40;
+    let hits = 0, passes = 0;
+    for (let k = 0; k < n; k++) {
+      const lane = (k % 2 ? 1 : -1) * (4 + (k % 5) * 0.5), at = (k / n) * t.length;
+      race.clear();
+      for (const [i, d, o] of [[0, 0, 0], [1, -18, lane]]) {
+        race.place(i, at + d, o);
+        race.place(i, at + d, o, pace[race.cars[i].index] * 0.8);
+      }
+      race.settle();
+      crew.assign(0, racers, (k % count) * RACER_SIZE, 0.24);
+      crew.assignLane(1, lane, 0.93);
+      crew.start();
+      for (let q = 0; q < 16 * TICK_RATE && !race.contacts[0]; q++) {
+        crew.think();
+        race.step(crew.controls);
+        if (race.progress[1] - race.progress[0] > 7) { passes++; break; }
+      }
+      if (race.contacts[0]) hits++;
+    }
+    assert.ok(hits <= n * 0.1, `${def.id}: ${hits} golpes en ${n} adelantamientos`);
+    assert.ok(passes >= n * 0.2, `${def.id}: solo ${passes} adelantamientos de ${n}`);
+  }
+});
+
 test('el rebufo solo ayuda a quien va detrás y alineado', () => {
   const race = scene([0, 0, 60], [12, 0, 60], [12, 8, 60]), controls = race.cars.map(createControls);
   race.step(controls);
@@ -171,9 +283,9 @@ test('el radar distingue delante, detrás y ángulos muertos, y en aire limpio n
 test('en aire limpio el piloto de carrera conduce igual que su red de ritmo', () => {
   const race = scene([0, 1, 50]), driver = new RaceDriver(track);
   const weights = Float32Array.from({ length: RACER_SIZE }, (_, i) => Math.sin(i * 7.3) * 0.5);
-  const a = createControls(), b = createControls(), seat = { pace: weights, paceAt: 0, trafficAt: PACE_SIZE, lane: 0, caution: 0 };
-  driver.decide(race, 0, a, { ...seat, traffic: weights });
-  driver.decide(race, 0, b, { ...seat, traffic: null });
+  const a = createControls(), b = createControls(), seat = { pace: weights, trafficAt: PACE_SIZE };
+  driver.decide(race, 0, a, createSeat({ ...seat, traffic: weights }));
+  driver.decide(race, 0, b, createSeat(seat));
   assert.deepEqual(a, b);
 });
 
@@ -183,7 +295,7 @@ test('reacciona igual a un rival por la izquierda que por la derecha', () => {
   const react = (side) => {
     const controls = createControls(), driver = new RaceDriver(track);
     driver.decide(scene([20, 0, 50], [32, side * 2, 44], [6, side * -1, 54], [21, side * 3.4, 50]), 0, controls,
-      { pace: weights, paceAt: 0, traffic: weights, trafficAt: PACE_SIZE, lane: 0, caution: 0 });
+      createSeat({ pace: weights, traffic: weights, trafficAt: PACE_SIZE }));
     return controls;
   };
   const left = react(1), right = react(-1);
@@ -279,20 +391,23 @@ test('una IA de contrarreloj sirve de punto de partida para la de carrera', asyn
   });
 });
 
-test('la parrilla que viene con el juego corre limpia y acaba en todos los niveles', () => {
-  const model = JSON.parse(readFileSync(new URL('../data/models/base-ribera-parrilla.json', import.meta.url), 'utf8'));
-  assert.equal(model.trackHash, track.hash);
-  const { racers, count } = modelRacers(model), laps = [0.28, 0.18, 0.08, 0].map((caution) => soloLap(track, racers, caution));
-  for (let i = 1; i < laps.length; i++) assert.ok(laps[i] > 0 && laps[i] < laps[i - 1] - 0.4, laps.join(' '));
-  let contacts = 0;
-  for (let k = 0; k < 4; k++) {
-    const race = new GrandPrix(track, 6, 2), crew = new Crew(race);
-    race.reset(race.cars.map((_, i) => (i + k) % 6));
-    race.cars.forEach((_, i) => crew.assign(i, racers, (i % count) * RACER_SIZE, i * 0.02));
-    crew.start();
-    while (!race.time.every((t) => t > 0) && race.seconds < 150) { crew.think(); race.step(crew.controls); }
-    assert.ok(race.time.every((t) => t > 0));
-    contacts += race.contacts.reduce((a, b) => a + b) / 2;
+test('las parrillas que vienen con el juego corren limpias y acaban en todos los niveles', () => {
+  for (const def of tracksFor(GRID_RACE)) {
+    const t = buildTrack(def), { racers, count } = shipped(def.id);
+    const laps = [0.22, 0.15, 0.06, 0].map((caution) => soloLap(t, racers, caution));
+    for (let i = 1; i < laps.length; i++) assert.ok(laps[i] > 0 && laps[i] < laps[i - 1], `${def.id}: ${laps.join(' ')}`);
+    assert.ok(laps[0] < laps[3] * 1.25, `${def.id}: en Fácil tiene que seguir siendo una carrera (${laps.join(' ')})`);
+    let contacts = 0;
+    for (let k = 0; k < 4; k++) {
+      const race = new GrandPrix(t, 6, 2), crew = new Crew(race);
+      race.reset(race.cars.map((_, i) => (i + k) % 6));
+      race.cars.forEach((_, i) => crew.assign(i, racers, (i % count) * RACER_SIZE, i * 0.02));
+      crew.start();
+      while (!race.time.every((x) => x > 0) && race.seconds < 200) { crew.think(); race.step(crew.controls); }
+      assert.ok(race.time.every((x) => x > 0), `${def.id}: alguien no acaba`);
+      assert.equal(crew.rescues.reduce((x, y) => x + y), 0, `${def.id}: alguien se atasca`);
+      contacts += race.contacts.reduce((x, y) => x + y) / 2;
+    }
+    assert.ok(contacts <= 16, `${def.id}: ${contacts} toques en 4 carreras`);
   }
-  assert.ok(contacts <= 16, `${contacts} toques en 4 carreras`);
 });

@@ -31,8 +31,10 @@ const REWARD_LABELS = {
   contact: 'Multa por toque provocado',
   impact: 'Multa por m/s del golpe',
   pushing: 'Multa por segundo empujando',
+  invade: 'Extra por quitarle el sitio a otro',
   victim: 'Multa por toque recibido',
   squeeze: 'Multa por segundo cerrando el hueco',
+  jerk: 'Multa por volantazos',
   wall: 'Multa por golpe al muro',
   shoulder: 'Multa por segundo en arcén',
 };
@@ -212,7 +214,7 @@ export class RaceLabMode {
     const cores = navigator.hardwareConcurrency || 4;
     this.#slider('lab-population', 'populationSize', preferences.get('populationSize', 300));
     this.#slider('lab-threads', 'threads', Math.min(preferences.get('threads', Math.min(Math.max(cores - 2, 1), 8)), cores), cores);
-    this.reward = { ...RACE_REWARD, ...preferences.get('raceReward', {}) };
+    this.reward = { ...RACE_REWARD, ...preferences.get('raceReward2', {}) };
     segmented($('lab-speed'), SPEEDS, (speed) => { this.speed = speed; })(this.speed);
     this.selectView = segmented($('lab-camera'), [['follow', 'Seguir el duelo'], ['free', 'Vista libre']], (v) => this.#setView(v));
     this.charts = [
@@ -267,7 +269,7 @@ export class RaceLabMode {
   }
 
   #rewardChanged() {
-    preferences.set('raceReward', this.reward);
+    preferences.set('raceReward2', this.reward);
     this.trainer?.setReward(this.reward);
     this.#note('Recompensa aplicada desde la próxima generación.');
   }

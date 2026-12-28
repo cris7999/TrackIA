@@ -4,7 +4,7 @@ Carreras 3D arcade con IAs que aprenden a conducir por neuroevolución. Dos moda
 
 - **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa y Cumbre.
 - **Carrera:** parrilla, vueltas y contacto real contra hasta siete IAs entrenadas para competir en
-  grupo. Circuito Ribera, de 22 m de ancho. Sin fantasmas.
+  grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho. Sin fantasmas.
 
 ## Arrancar
 
@@ -62,7 +62,7 @@ src/modes/           Menú y pantallas. Contrarreloj: rival-picker, race-mode, t
 src/ui/, storage/    HUD, gráficas, teclado, guardado
 tools/train.mjs      Entrenamiento sin interfaz (Node, opcional)
 tests/               Pruebas (Node, opcional)
-data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito y una parrilla de carrera
+data/models/         IAs guardadas, un JSON por IA; vienen tres por circuito de contrarreloj y una parrilla por cada uno de carrera
 data/ghosts/         Tus récords (bórralos para empezar sin tiempos)
 vendor/three/        Three.js
 ```
@@ -131,8 +131,17 @@ vas por delante.
 
 ## Carrera
 
+| Circuito | Tipo | Largo y ancho | Cómo es |
+|---|---|---|---|
+| Ribera | Equilibrado | 1815 m · 22 m | Recta larga, una frenada fuerte y curvas rápidas enlazadas |
+| Llanura | Alta velocidad | 2420 m · 24 m | Rectas de 500 y 340 m para ir a rebufo, curvas largas de apoyo y dos frenadas fuertes |
+| Cantera | Técnico | 2122 m · 22 m | Tres horquillas, chicanes y enlazadas, con una recta donde adelantar |
+
+Los dos últimos tienen desniveles suaves y escapatoria entre la pista y el muro. Se definen en
+`src/sim/tracks.js`. Cada circuito lleva sus propios pilotos entrenados.
+
 En **Carrera** eliges dificultad, rivales (1 a 7), puesto de salida y vueltas. La dificultad cambia lo
-cerca del límite que conducen: en Fácil frenan antes y pasan más despacio por las curvas. Llevan el
+cerca del límite que conducen: en Fácil frenan antes, pasan más despacio por las curvas y no pisan a fondo en recta. Llevan el
 mismo coche que tú. El menú enseña el tiempo por vuelta de cada nivel.
 
 - **Contacto:** los coches se apoyan y se empujan con poco rebote. Un roce no hace trompear; un
@@ -164,8 +173,38 @@ la distancia y el lado del segundo por delante; quién va en paralelo a cada lad
 la pista libre a izquierda y derecha; el rebufo; la frenada necesaria para no alcanzar al de delante; y
 algo de contexto (velocidad, posición y curvas próximas).
 
+También sabe si el carril de cada lado **ya es de otro**, aunque solo asome el morro o esté a punto.
+
 Esa red se consulta con la escena y con su reflejo en un espejo, para que reaccione igual a un rival por la
 izquierda que por la derecha. Sin eso cogía la manía de irse siempre hacia el mismo lado.
+
+#### Dejar espacio
+
+Por encima de las dos redes hay una regla fija, en `src/ai/racing/give-room.js`, que se cumple siempre:
+
+- **De quién es el carril:** de quien ya va en paralelo, aunque solo asome el morro, y de quien llega por
+  otro carril y va a asomar enseguida. Hasta ese momento la IA puede defenderse.
+- **No se invade:** la IA solo se acerca de lado tan deprisa como para poder parar a la distancia de
+  respeto. Si se pasa, corrige el volante y aparta su trazada, en vez de insistir en volver a ella.
+- **Por dentro de una curva con alguien por fuera, frena antes,** para no abrirse hasta él.
+- **No alcanza por detrás:** si no le da tiempo a esquivar, frena.
+- **Sale sola de un atasco** (`recover.js`): si queda parada contra el muro, da marcha atrás y endereza.
+- **Sin volantazos:** lo que decide la red de tráfico se aplica poco a poco, y que le ataquen no le hace ir
+  más rápido que su nivel de dificultad.
+
+| Si… | En `ROOM` (valor actual) | Prueba |
+|---|---|---|
+| quieres más aire entre coches | `margin` (1.6 m) | 2.2 |
+| aún se cierra cuando estás llegando | `noseTime` (1.2 s), `noseReach` (7 m) | 1.6 y 10 |
+| cede demasiado pronto y no se defiende | `noseTime` (1.2 s), `noseMax` (22 m) | 0.7 y 12 |
+| se abre hacia ti a la salida de las curvas | `hold` (0.89) | 0.84 |
+| te da por detrás al frenar | `follow` (9 m/s²) | 6 |
+| se aparta con movimientos bruscos | `gain` (0.4) | 0.25 |
+
+Estos cambios se notan al recargar, sin volver a entrenar. Si son grandes, entrena un rato más a los
+pilotos para que se acostumbren.
+
+#### Entrenamiento
 
 Aprende por fases, y pasa sola de una a otra:
 
@@ -173,7 +212,10 @@ Aprende por fases, y pasa sola de una a otra:
 |---|---|
 | Ritmo en solitario | Aprende a ir rápido en todos los niveles de dificultad. Si cargas una IA de contrarreloj, parte de lo que ya sabe |
 | Duelos | Tres coches, uno de ellos sin mirar a nadie. Las multas por contacto se rebajan para que se atreva a adelantar |
-| Pelotón | Seis coches y multas completas |
+| Pelotón | Seis coches, dos de ellos sin mirar a nadie, y multas completas |
+
+En los duelos y en el pelotón, una de cada cuatro mangas es para **aprender a ser adelantado**: por detrás
+llega un rival más rápido (`lane-driver.js`) que mantiene un carril paralelo, como haría un jugador.
 
 La red de ritmo evoluciona como la de contrarreloj. La de tráfico usa una estrategia evolutiva
 (`strategy.js`): mantiene un piloto medio y lo mueve hacia el promedio de las variaciones que mejor
@@ -185,13 +227,15 @@ por coche: por eso no conducen todos igual.
 
 La recompensa está en `RACE_REWARD` (`src/ai/racing/race-reward.js`) y en el panel de entrenamiento.
 Tres puntos equivalen a un metro. En un toque, la culpa es de quien va detrás, salvo que el de delante se
-le cruce; en paralelo, de quien se mueve hacia el otro.
+le haya cruzado desde otro carril; en paralelo, de quien se mueve hacia el otro. Si el golpeado ya tenía ese
+sitio, hay una multa extra. Defenderse solo puntúa mientras el carril no sea del rival.
 
 | Si los pilotos… | Prueba a |
 |---|---|
-| no adelantan nunca | Subir *por adelantamiento limpio* a 900 |
+| no adelantan nunca | Subir *por adelantamiento limpio* a 1600 |
 | chocan demasiado | Subir *multa por toque provocado* a 1500 |
-| cierran la puerta a quien ya está al lado | Subir *multa por segundo cerrando el hueco* a 500 |
+| cierran la puerta a quien ya está al lado | Subir *multa por segundo cerrando el hueco* a 500 y *extra por quitarle el sitio a otro* a 1200 |
+| mueven demasiado el volante en grupo | Subir *multa por volantazos* a 60 |
 | se dejan pasar sin defenderse | Subir *por defenderse de un rival* a 700 |
 
 ## Cómo aprenden

@@ -6,6 +6,7 @@ export const MAX_CARS = 8;
 const GRID = Object.freeze({ first: 9, gap: 8, lateral: 3.6 }); // m: de la línea al primero, entre puestos, a cada lado
 const MARK_SPACING = 12; // m entre marcas de cronometraje
 const GHOST_TICKS = Math.round(1.5 * TICK_RATE); //  transparente tras recolocarse
+const LANE_MEMORY = 0.8; // s que se recuerda por dónde iba cada coche, para saber quién se ha cruzado
 const CAR_LENGTH = CONTACT.halfLength * 2;
 
 /** Casilla de parrilla: metros por detrás de la línea y a qué lado del eje. */
@@ -21,6 +22,7 @@ export class GrandPrix {
     this.size = size;
     this.laps = laps;
     this.cars = Array.from({ length: size }, () => new Car(track));
+    this.lane = new Float64Array(size); //      m del eje a los que venía circulando
     this.solid = new Uint8Array(size);
     this.ghost = new Int32Array(size); //       ticks de transparencia restantes
     this.progress = new Float64Array(size); //  m desde la línea de salida, sumando vueltas
@@ -78,6 +80,7 @@ export class GrandPrix {
     car.forwardSpeed = speed;
     car.yawRate = speed * this.track.curvature[car.index];
     car.draft = 0;
+    this.lane[i] = car.offset;
     this.progress[i] = progress;
     this.lastS[i] = car.s;
   }
@@ -118,6 +121,7 @@ export class GrandPrix {
     if (ds > length / 2) ds -= length;
     else if (ds < -length / 2) ds += length;
     this.lastS[i] = s;
+    this.lane[i] += ((this.cars[i].offset - this.lane[i]) * DT) / LANE_MEMORY;
     this.progress[i] += ds;
     const line = (this.lap[i] + 1) * length;
     if (this.progress[i] < line) return;
@@ -188,15 +192,21 @@ export class GrandPrix {
 
   /**
    * Culpa de `a` en un toque con `b`, de 0 a 1. Por alcance es del que va detrás, salvo que el de
-   * delante se le haya cruzado. En paralelo, del que se mueve hacia el otro: el que mantiene su
+   * delante se le haya cruzado: porque va de lado ahora mismo o porque venían por carriles distintos y
+   * ha sido él quien ha cambiado. En paralelo, del que se mueve hacia el otro: el que mantiene su
    * línea tiene derecho a su hueco.
    */
   blame(a, b) {
     const gap = this.gap(a, b);
     if (Math.abs(gap) > CAR_LENGTH * 0.75) {
-      const front = this.cars[gap > 0 ? b : a], rear = this.cars[gap > 0 ? a : b];
+      const f = gap > 0 ? b : a, r = gap > 0 ? a : b, front = this.cars[f], rear = this.cars[r];
       const across = lateralSpeed(front) * Math.sign(rear.offset - front.offset) - lateralSpeed(rear) * Math.sign(rear.offset - front.offset);
-      const cut = Math.min(Math.max((across - 1.5) / 4, 0), 0.7);
+      let cut = Math.min(Math.max((across - 1.5) / 4, 0), 0.7);
+      const apart = this.lane[r] - this.lane[f];
+      if (Math.abs(apart) > 1.2) {
+        const moved = Math.sign(apart) * (front.offset - this.lane[f] - (rear.offset - this.lane[r]));
+        cut = Math.max(cut, Math.min(Math.max(moved - 0.3, 0), 0.9));
+      }
       return gap > 0 ? 1 - cut : cut;
     }
     const side = this.cars[b].offset > this.cars[a].offset ? 1 : -1;

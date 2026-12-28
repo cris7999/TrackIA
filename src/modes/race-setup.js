@@ -9,7 +9,7 @@ import { isRaceCompatible, isRaceModel, modelRacers } from '../ai/racing/race-mo
  * Dificultad = prudencia de los rivales: cuanto más fácil, antes frenan y más despacio toman las
  * curvas. El coche es el mismo que el del jugador.
  */
-const LEVELS = [['facil', 'Fácil', 0.28], ['medio', 'Medio', 0.18], ['dificil', 'Difícil', 0.08], ['experto', 'Experto', 0]];
+const LEVELS = [['facil', 'Fácil', 0.22], ['medio', 'Medio', 0.15], ['dificil', 'Difícil', 0.06], ['experto', 'Experto', 0]];
 const LAPS = [1, 3, 5, 10];
 const GRID = [['first', 'Primero'], ['middle', 'Mitad'], ['last', 'Último'], ['random', 'Al azar']];
 
