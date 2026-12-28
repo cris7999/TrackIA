@@ -1,3 +1,7 @@
 node_modules/
 __pycache__/
 *.tmp
+# Tiempos e IAs propios del jugador: se quedan en su ordenador
+data/ghosts/
+data/models/*
+!data/models/base-*.json
