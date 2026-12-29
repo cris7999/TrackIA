@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
+import { Terrain } from './terrain.js';
 import { createRng } from '../ai/genetic.js';
 import { kerbHeight } from '../sim/track.js';
 import { CONTACT, WORLD } from '../sim/config.js';
@@ -11,6 +12,9 @@ const KERB = WORLD.kerbWidth; // lo que se ve es lo que se pisa
 const TRIM = 0.4;
 const LIFT = 0.02;
 const WALL_HEIGHT = 0.95;
+const SKIRT = 7; //    m de talud bajo el borde de la pista cuando hay relieve
+const CHUNK = 256; //  muestras por trozo de pista: los que no se ven no se dibujan
+const BOARD_CURVE = 1 / 95; // en un trazado medido, curvatura desde la que hay paneles
 
 /** Construye todo el escenario de un circuito como un grupo desechable. */
 export class TrackScenery {
@@ -20,11 +24,18 @@ export class TrackScenery {
     this.resources = [];
     this.gates = [];
     this.#road();
-    if (track.def.mode === GRID_RACE) this.#barriers();
+    if (track.def.mode === GRID_RACE || track.def.rails) this.#barriers();
+    if (track.def.mode === GRID_RACE) this.#gridMarks();
     this.#gates();
     this.#cornerBoards();
-    this.#ground();
-    this.#nature();
+    this.#measure();
+    if (track.def.relief) {
+      this.terrain = new Terrain(track);
+      this.group.add(this.terrain.group);
+    } else {
+      this.#ground();
+      this.#nature();
+    }
   }
 
   #keep(...resources) { this.resources.push(...resources); }
@@ -50,48 +61,59 @@ export class TrackScenery {
     return [t.px[k] + nx * offset, t.ph[k] - t.bank[k] * offset + kerbHeight(t, t.kerb[k], Math.abs(offset)) + y, -(t.py[k] + ny * offset)];
   }
 
+  /** Recorre la pista por trozos: `draw(b, i)` dibuja en `b` lo que va de la muestra i a la siguiente. */
+  #along(material, draw) {
+    const { count } = this.track;
+    for (let from = 0; from < count; from += CHUNK) {
+      const b = new MeshBuilder();
+      for (let i = from; i < Math.min(from + CHUNK, count); i++) draw(b, i);
+      this.#mesh(b.build(), material, { receive: true });
+    }
+  }
+
   #road() {
-    const t = this.track, theme = t.def.theme, b = new MeshBuilder();
+    const t = this.track, theme = t.def.theme;
     const half = t.halfRoad, total = t.halfTotal;
-    const strip = (i, left, right, y = 0) =>
+    const strip = (b, i, left, right, y = 0) =>
       b.quad(this.#edge(i, left, y), this.#edge(i, right, y), this.#edge(i + 1, right, y), this.#edge(i + 1, left, y));
-    const wall = (i, offset) => {
+    const base = (p) => (t.def.relief ? p[1] - SKIRT : GROUND_Y);
+    const wall = (b, i, offset) => {
       const a = this.#edge(i, offset), c = this.#edge(i + 1, offset);
-      const a0 = [a[0], GROUND_Y, a[2]], c0 = [c[0], GROUND_Y, c[2]];
+      const a0 = [a[0], base(a), a[2]], c0 = [c[0], base(c), c[2]];
       if (offset > 0) b.quad(a0, a, c, c0);
       else b.quad(a, a0, c0, c);
     };
 
-    for (let i = 0; i < t.count; i++) {
-      const alternate = t.blockOf[i] % 2 ? 1 : 0.93; // se distinguen los bloques
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const isConcrete = (i) => theme.concrete && /karussell/i.test(t.blocks[t.blockOf[i]].name) && Math.abs(t.curvature[i]) > 0.02;
+    this.#along(material, (b, i) => {
+      const alternate = t.blockOf[i] % 2 ? 1 : 0.93, asphalt = isConcrete(i) ? theme.concrete : theme.road; // se distinguen los bloques
       const curve = t.kerb[i] > 0 || t.kerb[i + 1] > 0;
-      b.setColor(theme.road, alternate);
-      strip(i, half - KERB, -half + KERB);
+      b.setColor(asphalt, alternate);
+      strip(b, i, half - KERB, -half + KERB);
       if (curve) b.setColor((i >> 1) % 2 ? '#f7f4ee' : theme.accent);
       else b.setColor('#f7f4ee', 0.92);
       const kerb = curve ? KERB : 0.35;
-      strip(i, half, half - kerb);
-      strip(i, -half + kerb, -half);
+      strip(b, i, half, half - kerb);
+      strip(b, i, -half + kerb, -half);
       if (!curve) {
-        b.setColor(theme.road, alternate);
-        strip(i, half - kerb, half - KERB);
-        strip(i, -half + KERB, -half + kerb);
+        b.setColor(asphalt, alternate);
+        strip(b, i, half - kerb, half - KERB);
+        strip(b, i, -half + KERB, -half + kerb);
       }
       b.setColor(theme.shoulder, i % 8 < 4 ? 1 : 0.94); // arcén: aún se puede volver
-      strip(i, total - TRIM, half);
-      strip(i, -half, -total + TRIM);
+      strip(b, i, total - TRIM, half);
+      strip(b, i, -half, -total + TRIM);
       b.setColor(theme.road, 0.62); // borde del bloque: a partir de aquí, caída
-      strip(i, total, total - TRIM);
-      strip(i, -total + TRIM, -total);
-      wall(i, total);
-      wall(i, -total);
+      strip(b, i, total, total - TRIM);
+      strip(b, i, -total + TRIM, -total);
+      wall(b, i, total);
+      wall(b, i, -total);
       if (i % 6 < 3) {
         b.setColor('#f7f4ee', 0.75);
-        strip(i, 0.12, -0.12, LIFT);
+        strip(b, i, 0.12, -0.12, LIFT);
       }
-    }
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.#mesh(b.build(), material, { receive: true });
+    });
 
     // Línea de salida ajedrezada.
     const line = new MeshBuilder(), cells = 14;
@@ -110,11 +132,12 @@ export class TrackScenery {
     this.#mesh(line.build(), new THREE.MeshLambertMaterial({ vertexColors: true }));
   }
 
-  /** Muros a ambos lados y casillas de parrilla: solo en los circuitos de carrera. */
+  /** Muros a ambos lados. */
   #barriers() {
-    const t = this.track, b = new MeshBuilder(), outer = t.halfTotal, inner = outer - CONTACT.wallMargin;
-    for (let i = 0; i < t.count; i++) {
-      b.setColor((i >> 2) % 2 ? '#f7f4ee' : t.def.theme.accent);
+    const t = this.track, { rail, accent } = t.def.theme, outer = t.halfTotal, inner = outer - CONTACT.wallMargin;
+    this.#along(new THREE.MeshLambertMaterial({ vertexColors: true }), (b, i) => {
+      if (rail) b.setColor(rail, (i >> 1) % 2 ? 1 : 0.86);
+      else b.setColor((i >> 2) % 2 ? '#f7f4ee' : accent);
       for (const side of [1, -1]) {
         const at = (k, offset, y) => this.#edge(k, side * offset, y);
         const face = [at(i, inner, 0), at(i + 1, inner, 0), at(i + 1, inner, WALL_HEIGHT), at(i, inner, WALL_HEIGHT)];
@@ -122,7 +145,12 @@ export class TrackScenery {
         const back = [top[3], top[2], at(i + 1, outer, -0.2), at(i, outer, -0.2)];
         for (const q of [face, top, back]) if (side > 0) b.quad(...q); else b.quad(q[3], q[2], q[1], q[0]);
       }
-    }
+    });
+  }
+
+  /** Casillas de parrilla. */
+  #gridMarks() {
+    const t = this.track, b = new MeshBuilder();
     b.setColor('#f7f4ee');
     for (let slot = 0; slot < MAX_CARS; slot++) {
       const { back, lateral } = gridPlace(slot), front = t.length - back + 2.9;
@@ -178,9 +206,9 @@ export class TrackScenery {
   #cornerBoards() {
     const t = this.track, spots = [];
     for (let i = 0; i < t.count; i += 5) {
-      const block = t.blocks[t.blockOf[i]];
-      if (block.type !== 'L' && block.type !== 'R') continue;
-      spots.push({ i, side: block.type === 'L' ? -1 : 1 });
+      const { type } = t.blocks[t.blockOf[i]], k = t.curvature[i];
+      const turn = t.def.path ? (Math.abs(k) > BOARD_CURVE ? Math.sign(k) : 0) : type === 'L' ? 1 : type === 'R' ? -1 : 0;
+      if (turn) spots.push({ i, side: -turn });
     }
     const face = new MeshBuilder();
     face.setColor('#1b2036').box([0.25, 1.7, 3.2], [0, 1.25, 0]);
@@ -230,14 +258,18 @@ export class TrackScenery {
     this.#keep(texture);
   }
 
-  #nature() {
-    const t = this.track, rng = createRng(t.length * 1000);
+  #measure() {
+    const t = this.track;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < t.count; i++) {
       x0 = Math.min(x0, t.px[i]); x1 = Math.max(x1, t.px[i]);
       y0 = Math.min(y0, t.py[i]); y1 = Math.max(y1, t.py[i]);
     }
     this.bounds = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, radius: Math.hypot(x1 - x0, y1 - y0) / 2 };
+  }
+
+  #nature() {
+    const t = this.track, rng = createRng(t.length * 1000);
     const farFromRoad = (x, y, margin) => {
       for (let i = 0; i < t.count; i += 4) if (Math.hypot(t.px[i] - x, t.py[i] - y) < margin) return false;
       return true;
@@ -285,6 +317,7 @@ export class TrackScenery {
 
   dispose() {
     this.group.removeFromParent();
+    this.terrain?.dispose();
     for (const resource of this.resources) resource.dispose();
   }
 }

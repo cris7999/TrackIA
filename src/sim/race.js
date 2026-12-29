@@ -1,5 +1,6 @@
 import { DT, TICK_RATE, WORLD } from './config.js';
 import { Car } from './car.js';
+import { keepInside } from './contact.js';
 import { LapTracker } from './lap.js';
 import { Recorder } from './recording.js';
 
@@ -40,6 +41,7 @@ export class Race {
       this.#fall();
     } else {
       car.step(controls);
+      if (this.track.def.rails) keepInside(car);
       crossed = lap.step(car.s);
       if (car.off && !lap.finished) this.falling = 1;
     }

@@ -1,9 +1,12 @@
 import { DT, RECORD_EVERY, TICK_RATE } from '../sim/config.js';
 import { Car, createControls } from '../sim/car.js';
+import { keepInside } from '../sim/contact.js';
 import { LapTracker } from '../sim/lap.js';
 import { STRIDE, writePose } from '../sim/recording.js';
 import { DECIDE_EVERY, Driver, GENOME_SIZE } from './driver.js';
 import { scoreRun, timeLimit } from './fitness.js';
+
+const WALL_TICKS = TICK_RATE / 2; // sin tocar el muro para que el siguiente toque sea otro golpe
 
 /** Campos por coche en el array de resultados. */
 export const RESULT = Object.freeze({ fitness: 0, finished: 1, time: 2, progress: 3, samples: 4, STRIDE: 5 });
@@ -23,7 +26,7 @@ export class Evaluator {
     this.maxTicks = Math.ceil(timeLimit(track, reward) * TICK_RATE);
     this.samplesPerRun = Math.ceil(this.maxTicks / RECORD_EVERY) + 2;
     this.scratch = new Float32Array(0);
-    this.run = { progress: 0, finished: false, time: 0, shoulderTime: 0, jitter: 0, samples: 0 };
+    this.run = { progress: 0, finished: false, time: 0, shoulderTime: 0, walls: 0, jitter: 0, samples: 0 };
   }
 
   /** Simula un genoma. Si recibe `poses`, graba la trayectoria a partir de `poseAt`. */
@@ -33,9 +36,10 @@ export class Evaluator {
     car.placeAt(0);
     lap.reset(car.s);
 
-    const start = poseAt;
+    const start = poseAt, { rails } = this.track.def;
     const stuckTicks = Math.round(reward.stuckSeconds * TICK_RATE);
     let stuckMark = 0, nextStuckCheck = stuckTicks;
+    let walls = 0, lastWall = -WALL_TICKS;
     let shoulderTicks = 0, jitter = 0, decisions = 0, lastSteer = 0;
     let tick = 0;
     if (poses) poseAt = writePose(car, poses, poseAt);
@@ -48,6 +52,13 @@ export class Evaluator {
         decisions++;
       }
       car.step(controls);
+      if (rails) {
+        const speed = keepInside(car);
+        if (speed > 0) {
+          if (tick - lastWall > WALL_TICKS) walls += 1 + speed / 5;
+          lastWall = tick;
+        }
+      }
       lap.step(car.s);
       tick++;
       if (car.onShoulder) shoulderTicks++;
@@ -65,6 +76,7 @@ export class Evaluator {
     run.finished = lap.finished;
     run.time = lap.time;
     run.shoulderTime = shoulderTicks * DT;
+    run.walls = walls;
     run.jitter = decisions ? jitter / decisions : 0;
     run.samples = (poseAt - start) / STRIDE;
     return run;

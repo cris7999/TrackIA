@@ -144,6 +144,7 @@ button.quiet:hover { color: var(--text); background: var(--ink-2); }
 .racing .hud-rivals .you b, .racing .hud-rivals .you em { color: var(--flag); }
 .racing .sectors div { grid-template-columns: 1fr auto; }
 .hud-map { position: absolute; left: 20px; bottom: 20px; }
+.hud-place { background: var(--ink); padding: 3px 12px 4px; margin-bottom: 12px; border-radius: 3px; width: max-content; font-weight: 600; }
 .hud-map svg { width: 170px; height: 150px; overflow: visible; }
 .hud-map .track-line { stroke-width: 9; stroke: var(--ink); }
 .hud-map .track-line.inner { stroke-width: 4; stroke: var(--text); }

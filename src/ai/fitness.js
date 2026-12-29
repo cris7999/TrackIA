@@ -13,6 +13,7 @@ export const DEFAULT_REWARD = Object.freeze({
   timeBonus: 40, //        puntos por segundo por debajo del tiempo límite
   speed: 0.5, //           puntos por m/s de velocidad media (solo si no acaba)
   shoulderPenalty: 15, //  puntos por segundo pisando el arcén
+  wallPenalty: 150, //     puntos por golpe contra el muro, más otro tanto por cada 5 m/s de fuerza
   jitterPenalty: 20, //    puntos por volantazo medio entre decisiones (0..2)
   stuckSeconds: 2.5, //    se elimina si no avanza `stuckMeters` en este tiempo
   stuckMeters: 8,
@@ -21,7 +22,7 @@ export const DEFAULT_REWARD = Object.freeze({
 
 export const timeLimit = (track, reward) => track.length / reward.slowestSpeed;
 
-/** @param {{progress:number,finished:boolean,time:number,shoulderTime:number,jitter:number}} run */
+/** @param {{progress:number,finished:boolean,time:number,shoulderTime:number,walls:number,jitter:number}} run */
 export function scoreRun(run, track, reward) {
   const fraction = Math.min(Math.max(run.progress / track.length, 0), 1);
   let score = fraction * reward.progress;
@@ -30,5 +31,5 @@ export function scoreRun(run, track, reward) {
   } else if (run.time > 0) {
     score += (Math.max(run.progress, 0) / run.time) * reward.speed;
   }
-  return score - run.shoulderTime * reward.shoulderPenalty - run.jitter * reward.jitterPenalty;
+  return score - run.shoulderTime * reward.shoulderPenalty - run.walls * reward.wallPenalty - run.jitter * reward.jitterPenalty;
 }

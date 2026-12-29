@@ -9,7 +9,8 @@ export class MiniMap {
     this.ox = (width - (x1 - x0) * this.scale) / 2 - x0 * this.scale;
     this.oy = (height + (y1 - y0) * this.scale) / 2 + y0 * this.scale;
     let path = '';
-    for (let i = 0; i < track.count; i += 3) path += `${i ? 'L' : 'M'}${this.#x(xs[i])} ${this.#y(ys[i])}`;
+    const step = Math.max(3, Math.round(track.count / 700)); // de sobra para el tamaño al que se ve
+    for (let i = 0; i < track.count; i += step) path += `${i ? 'L' : 'M'}${this.#x(xs[i])} ${this.#y(ys[i])}`;
     path += 'Z';
     this.element = svg('svg', { viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' }, svg('path', { d: path, class: 'track-line' }));
     if (outlined) this.element.append(svg('path', { d: path, class: 'track-line inner' }));

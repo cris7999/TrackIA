@@ -27,6 +27,7 @@ const REWARD_LABELS = {
   timeBonus: 'Por segundo ganado',
   speed: 'Velocidad media (sin acabar)',
   shoulderPenalty: 'Multa por segundo en arcén',
+  wallPenalty: 'Multa por golpe al muro',
   jitterPenalty: 'Multa por volantazos',
   stuckSeconds: 'Eliminar si se atasca (s)',
   slowestSpeed: 'Media mínima exigida (m/s)',

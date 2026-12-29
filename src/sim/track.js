@@ -4,6 +4,7 @@ import { DEFAULT_VEHICLE } from './vehicles.js';
 const SAMPLE_SPACING = 2; // m entre muestras del eje
 const FINE_SPACING = 0.5; // m del trazado intermedio que se suaviza
 const EASING = 16; //        m, semiancho del suavizado: la curvatura entra y sale en unos 25 m
+const PATH_EASING = 4.5; //  m; un trazado medido ya es suave, basta con unir sus puntos
 const KERB_FROM = 1 / 220, KERB_FULL = 1 / 130; // curvaturas entre las que aparece el piano
 const BANK_RADIUS = 40; //   m; por debajo de este radio el peralte se acerca al máximo del circuito
 const TAU = Math.PI * 2;
@@ -61,8 +62,27 @@ function traceBlocks(blocks, unit) {
   return { points, end: { x: ox, y: oy, h: oh, dir: ((dir % 4) + 4) % 4 } };
 }
 
+const PATH_FIELDS = 4; // x, y, altura y peralte (ver `nordschleife.js`)
+
+/** Polilínea cerrada de un trazado medido, con el peralte de cada punto y el tramo con nombre al que pertenece. */
+function tracePath({ points, sections }) {
+  const bytes = Uint8Array.from(atob(points), (c) => c.charCodeAt(0)), view = new DataView(bytes.buffer);
+  const count = bytes.length / 2 / PATH_FIELDS, field = (i, k) => view.getInt16((i * PATH_FIELDS + k) * 2, true);
+  const out = { x: new Float64Array(count), y: new Float64Array(count), h: new Float64Array(count), tilt: new Float64Array(count), block: new Uint16Array(count) };
+  let x = 0, y = 0, h = 0, along = 0, block = 0;
+  for (let i = 0; i < count; i++) {
+    while (block + 1 < sections.length && along >= sections[block + 1][1]) block++;
+    out.x[i] = x / 100; out.y[i] = y / 100; out.h[i] = h / 100; // sumas en enteros: cierra exacto
+    out.tilt[i] = field(i, 3) / 1e4;
+    out.block[i] = block;
+    x += field(i, 0); y += field(i, 1); h += field(i, 2);
+    along += Math.hypot(field(i, 0), field(i, 1)) / 100;
+  }
+  return out;
+}
+
 /** Reparte `count` muestras a distancia constante sobre una polilínea cerrada. */
-function resample({ x, y, h, block }, spacing) {
+function resample({ x, y, h, block, tilt = null }, spacing) {
   const n = x.length, cum = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -71,6 +91,7 @@ function resample({ x, y, h, block }, spacing) {
   const length = cum[n], count = Math.round(length / spacing);
   const out = {
     length, x: new Float64Array(count), y: new Float64Array(count), h: new Float64Array(count), block: new Uint16Array(count),
+    tilt: tilt && new Float64Array(count),
   };
   for (let i = 0, j = 0; i < count; i++) {
     const s = (i * length) / count;
@@ -79,6 +100,7 @@ function resample({ x, y, h, block }, spacing) {
     out.x[i] = x[j] + (x[k] - x[j]) * t;
     out.y[i] = y[j] + (y[k] - y[j]) * t;
     out.h[i] = h[j] + (h[k] - h[j]) * t;
+    if (tilt) out.tilt[i] = tilt[j] + (tilt[k] - tilt[j]) * t;
     out.block[i] = block[j];
   }
   return out;
@@ -107,12 +129,8 @@ function hashString(text) {
   return (h >>> 0).toString(36);
 }
 
-/**
- * Convierte la definición en arrays planos muestreados a distancia constante.
- * El plano de simulación es (x, y) con giro antihorario positivo; `h` es la altura.
- * @param vehicle coche con el que se corre: no cambia el trazado, pero sí la huella de los tiempos
- */
-export function buildTrack(def, vehicle = DEFAULT_VEHICLE) {
+/** Polilínea y bloques de un circuito hecho por bloques. */
+function traceLayout(def) {
   const blocks = parseLayout(def.layout);
   const { points, end } = traceBlocks(blocks, def.unit);
   if (Math.hypot(end.x, end.y) > 1e-6 || end.dir !== 0 || Math.abs(end.h) > 1e-6) {
@@ -121,15 +139,28 @@ export function buildTrack(def, vehicle = DEFAULT_VEHICLE) {
       `altura ${end.h} m, rumbo ${end.dir * 90}°`,
     );
   }
+  return {
+    blocks,
+    line: { x: points.map((p) => p.x), y: points.map((p) => p.y), h: points.map((p) => p.h), block: points.map((p) => p.block) },
+  };
+}
+
+/**
+ * Convierte la definición en arrays planos muestreados a distancia constante.
+ * El plano de simulación es (x, y) con giro antihorario positivo; `h` es la altura.
+ * @param vehicle coche con el que se corre: no cambia el trazado, pero sí la huella de los tiempos
+ */
+export function buildTrack(def, vehicle = DEFAULT_VEHICLE) {
+  const { path } = def;
+  const { blocks, line } = path ? { blocks: path.sections.map(([name]) => ({ type: 'S', name })), line: tracePath(path) } : traceLayout(def);
 
   // Los bloques pasan de golpe de recta a arco. Suavizar el trazado convierte esos saltos en
   // entradas y salidas progresivas, y al ser una secuencia cerrada el circuito sigue cerrando.
-  const fine = resample({
-    x: points.map((p) => p.x), y: points.map((p) => p.y), h: points.map((p) => p.h), block: points.map((p) => p.block),
-  }, FINE_SPACING);
-  const reach = Math.round(EASING / FINE_SPACING);
+  const fine = resample(line, FINE_SPACING);
+  const reach = Math.round((path ? PATH_EASING : EASING) / FINE_SPACING);
   fine.x = smoothLoop(fine.x, reach);
   fine.y = smoothLoop(fine.y, reach);
+  if (path) fine.h = smoothLoop(fine.h, reach);
   const even = resample(fine, SAMPLE_SPACING);
   const { length } = even, count = even.x.length, spacing = length / count;
 
@@ -173,7 +204,7 @@ export function buildTrack(def, vehicle = DEFAULT_VEHICLE) {
   for (let i = 0; i < count; i++) turn[i] = wrapAngle(heading[i] - heading[(i + count - 1) % count]) / spacing;
   const maxBank = ((def.banking ?? 0) * Math.PI) / 180;
   const curvature = closed(smoothLoop(turn, 2), Float64Array);
-  const bank = closed(smoothLoop(turn, 9).map((k) => {
+  const bank = closed(path ? smoothLoop(even.tilt, 2) : smoothLoop(turn, 9).map((k) => {
     const sharpness = k * BANK_RADIUS;
     return (maxBank * sharpness) / Math.sqrt(1 + sharpness * sharpness);
   }), Float64Array);
@@ -206,8 +237,8 @@ export function withVehicle(track, vehicle) {
     vehicle,
     /** Identifica geometría + física + coche: los tiempos solo son comparables si coincide. */
     hash: hashString(JSON.stringify([
-      PHYSICS_VERSION, WORLD, vehicle.tuning, def.layout, def.unit, def.roadWidth, def.shoulder, def.checkpoints, def.banking ?? 0,
-      ...(def.mode === 'carrera' ? [CONTACT, SLIPSTREAM] : []),
+      PHYSICS_VERSION, WORLD, vehicle.tuning, def.layout ?? def.path.points, def.unit, def.roadWidth, def.shoulder, def.checkpoints, def.banking ?? 0,
+      ...(def.mode === 'carrera' ? [CONTACT, SLIPSTREAM] : def.rails ? [CONTACT] : []),
     ])),
   };
 }

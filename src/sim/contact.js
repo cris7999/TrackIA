@@ -102,6 +102,13 @@ export function resolveWall(car) {
   return closing;
 }
 
+/** Para un coche solo: si toca el muro lo devuelve a la pista. Devuelve la velocidad del golpe, o 0. */
+export function keepInside(car) {
+  const speed = resolveWall(car);
+  if (speed > 0) car.relocate();
+  return speed;
+}
+
 /**
  * Resuelve todos los contactos de un tick: primero choques y muros a la vez, en varias pasadas, para
  * que un coche atrapado entre otro y el muro no acabe dentro de ninguno.

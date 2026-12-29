@@ -29,11 +29,11 @@ test('las curvas entran y salen progresivamente y peraltan hacia fuera', () => {
   for (const def of TRACK_DEFS) {
     const t = buildTrack(def), sharpest = Math.max(...t.curvature.map(Math.abs));
     assert.ok(1 / sharpest > 20, 'el suavizado no debe cerrar las curvas');
-    const limit = (def.banking * Math.PI) / 180;
+    const limit = ((def.banking ?? 12) * Math.PI) / 180; // el trazado medido trae sus propios peraltes
     for (let i = 0; i < t.count; i++) {
       assert.ok(Math.abs(t.curvature[i + 1] - t.curvature[i]) < 0.35 * sharpest, `${def.id} ${i}: salto de curvatura`);
       assert.ok(Math.abs(t.bank[i]) < limit && Math.abs(t.bank[i + 1] - t.bank[i]) < 0.04);
-      if (Math.abs(t.curvature[i]) > 0.9 * sharpest) assert.ok(t.bank[i] * t.curvature[i] > 0, 'exterior más alto');
+      if (!def.path && Math.abs(t.curvature[i]) > 0.9 * sharpest) assert.ok(t.bank[i] * t.curvature[i] > 0, 'exterior más alto');
     }
   }
 });
@@ -270,7 +270,7 @@ test('salirse provoca caída y reaparición sin parar el reloj', () => {
 /** Conductor sencillo que persigue el eje: completa vueltas sin IA. */
 function cruise(race, speed) {
   const c = createControls(), { car } = race;
-  for (let i = 0; i < 12000 && !race.finished; i++) {
+  for (let i = 0; i < Math.max(12000, race.track.length * 5) && !race.finished; i++) {
     const t = race.track, ahead = t.heading[car.index + 4];
     const error = Math.atan2(Math.sin(ahead - car.heading), Math.cos(ahead - car.heading)) - car.offset * 0.04;
     c.steer = Math.max(-1, Math.min(1, error * 4));
@@ -304,6 +304,21 @@ test('vuelta completa: checkpoints crecientes y grabación reproducible', () => 
     race.track.checkpoints.forEach((s, i) => assert.ok(Math.abs(timeAt(timeline, race.track, s) - splits[i]) < 0.015));
     for (let i = 1; i < timeline.length; i++) assert.ok(timeline[i] >= timeline[i - 1]);
   }
+});
+
+test('Nordschleife: medidas reales, los mismos metros en las dos modalidades y sin caídas', () => {
+  const [solo, grid] = ['nordschleife', 'nordschleife-carrera'].map((id) => buildTrack(getTrackDef(id)));
+  assert.ok(Math.abs(solo.length - 20832) < 100, `${solo.length} m`);
+  assert.deepEqual(solo.px, grid.px);
+  const climb = Math.max(...solo.ph) - Math.min(...solo.ph);
+  assert.ok(climb > 280 && climb < 310, `${climb} m de desnivel`);
+  const at = (name) => solo.blockOf.findIndex((b) => solo.blocks[b].name === name) * solo.spacing;
+  assert.ok(at('Hatzenbach') < at('Fuchsröhre') && at('Fuchsröhre') < at('Karussell') && at('Karussell') < at('Döttinger Höhe'));
+  // Con guardarraíles, ni a fondo contra ellos se sale nadie
+  const race = new Race(solo), c = createControls();
+  c.throttle = 1;
+  for (let i = 0; i < 1800; i++) race.step(c);
+  assert.ok(race.respawns === 0 && !race.car.off && race.car.x !== solo.px[0]);
 });
 
 test('el diferencial sobrevive a caídas y reapariciones del fantasma', () => {

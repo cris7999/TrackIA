@@ -76,6 +76,7 @@ export function soloLap(track, racers, caution = 0) {
   const race = new GrandPrix(track, 1, 2), crew = new Crew(race);
   crew.assign(0, racers, 0, caution);
   crew.start();
-  while (!race.finished(0) && race.seconds < 180) { crew.think(); race.step(crew.controls); }
+  const limit = Math.max(180, track.length / 10); // s
+  while (!race.finished(0) && race.seconds < limit) { crew.think(); race.step(crew.controls); }
   return race.finished(0) ? race.bestLap[0] : 0;
 }

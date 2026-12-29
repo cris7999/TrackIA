@@ -21,7 +21,7 @@ async function withPool(size, fn) {
 }
 
 test('acabar siempre puntúa más que no acabar, y antes más que después', () => {
-  const base = { shoulderTime: 0, jitter: 0 };
+  const base = { shoulderTime: 0, walls: 0, jitter: 0 };
   const limit = timeLimit(track, DEFAULT_REWARD);
   const almost = scoreRun({ ...base, progress: track.length * 0.999, finished: false, time: 15 }, track, DEFAULT_REWARD);
   const slow = scoreRun({ ...base, progress: track.length, finished: true, time: limit }, track, DEFAULT_REWARD);

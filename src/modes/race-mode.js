@@ -2,9 +2,11 @@ import { $, h, setText } from '../ui/dom.js';
 import { deltaClass, formatDelta, formatTime } from '../ui/format.js';
 import { DriverInput } from '../ui/input.js';
 import { MiniMap } from '../ui/minimap.js';
+import { showPlace } from '../ui/place.js';
 import { overlay } from '../ui/overlay.js';
 import { DT } from '../sim/config.js';
 import { createControls } from '../sim/car.js';
+import { keepInside } from '../sim/contact.js';
 import { sectorEnds } from '../sim/lap.js';
 import { wrapAngle } from '../sim/track.js';
 import { Race } from '../sim/race.js';
@@ -211,6 +213,7 @@ export class RaceMode {
     const error = wrapAngle(this.track.heading[car.index + 4] - car.heading) - car.offset * 0.03;
     this.coast.steer = Math.min(Math.max(error * 3, -1), 1);
     car.step(this.coast);
+    if (this.track.def.rails) keepInside(car);
   }
 
   #checkpoint(index) {
@@ -297,6 +300,7 @@ export class RaceMode {
     setText($('hud-time'), formatTime(lap.time));
     setText($('hud-speed'), String(Math.round(Math.abs(car.forwardSpeed) * 3.6)));
     this.map.move(this.playerDot, this.pose);
+    showPlace(this.track, car);
     this.ghosts.cars.forEach((g, i) => this.map.move(this.ghostDots[i], g.pose));
 
     const message = $('hud-message');

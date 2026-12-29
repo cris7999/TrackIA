@@ -1,6 +1,7 @@
 import { $, h, segmented } from '../ui/dom.js';
 import { formatTime } from '../ui/format.js';
 import { MiniMap } from '../ui/minimap.js';
+import { wrapAngle } from '../sim/track.js';
 import { GRID_RACE, TIME_TRIAL, tracksFor } from '../sim/tracks.js';
 import { CATEGORIES, vehiclesIn } from '../sim/vehicles.js';
 import { GhostCars, RECORD_COLOR } from '../render/ghost-cars.js';
@@ -8,6 +9,8 @@ import { preferences } from '../storage/store.js';
 import { RaceSetup } from './race-setup.js';
 import { RivalPicker } from './rival-picker.js';
 
+const LONG = 1500; //                  m de radio: un circuito así no cabe en una vista, se sobrevuela
+const FLIGHT = { speed: 38, back: 42, up: 24, ahead: 24 }; // m/s y m
 const DRIVES = { FWD: 'Delantera', RWD: 'Trasera' };
 
 /**
@@ -19,6 +22,8 @@ export class MenuMode {
   constructor(app) {
     this.app = app;
     this.angle = 0.6;
+    this.flown = 0;
+    this.flight = null; // punto y rumbo, suavizados, por los que va la cámara
     this.showcase = null;
     this.showcaseToken = 0;
     this.picker = new RivalPicker(app, (options) => app.go('race', options), () => this.#showRivals(false));
@@ -52,16 +57,39 @@ export class MenuMode {
     const { stage } = this.app;
     this.angle += dt * 0.05;
     const { x, y, radius } = stage.scenery.bounds;
-    const camera = stage.camera, distance = radius * 1.35;
-    camera.position.set(x + Math.cos(this.angle) * distance, radius * 0.62, -y + Math.sin(this.angle) * distance);
-    camera.lookAt(x, -radius * 0.1, -y);
+    stage.setRange(1);
     stage.setFov(50);
+    if (radius > LONG) this.#fly(dt);
+    else {
+      const camera = stage.camera, distance = radius * 1.35;
+      camera.position.set(x + Math.cos(this.angle) * distance, radius * 0.62, -y + Math.sin(this.angle) * distance);
+      camera.lookAt(x, -radius * 0.1, -y);
+    }
     if (this.showcase) {
       this.showcaseTime = (this.showcaseTime + dt) % (this.showcase.cars[0].ghost.time + 1);
       this.showcase.update(this.showcaseTime);
       const { pose } = this.showcase.cars[0];
       stage.focusShadows(pose.x, pose.h, -pose.y);
     }
+  }
+
+  /** Vuelo bajo siguiendo la pista. Si hay un fantasma de muestra, va detrás de él. */
+  #fly(dt) {
+    const { stage, track } = this.app, { camera } = stage, lead = this.showcase?.cars[0].pose;
+    this.flown = (this.flown + dt * FLIGHT.speed) % track.length;
+    const i = Math.floor(this.flown / track.spacing) % track.count;
+    const to = lead?.x !== undefined && this.showcaseTime > 0 ? lead : { x: track.px[i], y: track.py[i], h: track.ph[i], heading: track.heading[i] };
+    let at = this.flight;
+    if (!at || at.track !== track.id || Math.hypot(at.x - to.x, at.y - to.y) > 200) at = this.flight = { track: track.id, x: to.x, y: to.y, h: to.h, heading: to.heading };
+    const near = 1 - Math.exp(-3 * dt);
+    at.x += (to.x - at.x) * near;
+    at.y += (to.y - at.y) * near;
+    at.h += (to.h - at.h) * near;
+    at.heading += wrapAngle(to.heading - at.heading) * (1 - Math.exp(-0.9 * dt));
+    const c = Math.cos(at.heading), s = Math.sin(at.heading), { back, up, ahead } = FLIGHT;
+    camera.position.set(at.x - c * back, at.h + up, -(at.y - s * back));
+    camera.lookAt(at.x + c * ahead, at.h, -(at.y + s * ahead));
+    stage.focusShadows(at.x, at.h, -at.y);
   }
 
   onKey(event, down) {
@@ -132,7 +160,7 @@ export class MenuMode {
         if (!$('rivals').hidden) this.picker.show();
         this.#loadShowcase();
       };
-      return h('label', { className: 'circuit' }, input,
+      return h('label', { className: 'circuit', title: def.credit ?? '' }, input,
         new MiniMap(track, 76, 64).element,
         h('div', {},
           h('h3', {}, def.name),

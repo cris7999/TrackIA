@@ -2,9 +2,9 @@
 
 Carreras 3D arcade con IAs que aprenden a conducir por neuroevolución. Dos modalidades:
 
-- **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa y Cumbre.
+- **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa, Cumbre y Nordschleife.
 - **Carrera:** parrilla, vueltas y contacto real contra hasta siete IAs entrenadas para competir en
-  grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho. Sin fantasmas.
+  grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho, y Nordschleife. Sin fantasmas.
 
 En las dos se elige coche: **F1** o **Turismo**, y el turismo con tracción **delantera** o **trasera**. Cada
 uno tiene su física, sus récords, sus fantasmas y sus IAs.
@@ -180,6 +180,18 @@ de meta ofrece la siguiente más rápida.
 El diferencial compara tu tiempo con el del rival en el mismo punto de la pista: verde y negativo,
 vas por delante.
 
+## Nordschleife
+
+El Nürburgring antiguo, a escala real y en las dos modalidades: 20,8 km por vuelta, unos 290 m de desnivel y sus 42
+tramos con nombre, que van apareciendo sobre el mapa. El trazado sale de OpenStreetMap; las alturas, los rasantes y el
+peralte de cada curva, de un modelo láser del terreno de un metro de detalle.
+
+- **No se cae nadie:** hay guardarraíles también en contrarreloj. **Intro** te devuelve al último de los 39 checkpoints.
+- **Ancho:** 11 m en contrarreloj y 15 m en carrera. El de verdad mide entre 7 y 12: se ha ensanchado para poder adelantar.
+- **Carrera:** 1, 2 o 3 vueltas. Se recuerdan aparte de las de los demás circuitos.
+
+Los datos están en `src/sim/nordschleife.js` y `src/render/eifel.js`; el terreno y el bosque los dibuja `src/render/terrain.js`.
+
 ## Carrera
 
 | Circuito | Tipo | Largo y ancho | Cómo es |
@@ -187,8 +199,9 @@ vas por delante.
 | Ribera | Equilibrado | 1815 m · 22 m | Recta larga, una frenada fuerte y curvas rápidas enlazadas |
 | Llanura | Alta velocidad | 2420 m · 24 m | Rectas de 500 y 340 m para ir a rebufo, curvas largas de apoyo y dos frenadas fuertes |
 | Cantera | Técnico | 2122 m · 22 m | Tres horquillas, chicanes y enlazadas, con una recta donde adelantar |
+| Nordschleife | Resistencia | 20 772 m · 15 m | El Nürburgring antiguo. Estrecho, ciego y sin escapatorias |
 
-Los dos últimos tienen desniveles suaves y escapatoria entre la pista y el muro. Se definen en
+Llanura y Cantera tienen desniveles suaves y escapatoria entre la pista y el muro. Se definen en
 `src/sim/tracks.js`. Cada circuito lleva pilotos entrenados para cada coche.
 
 En **Carrera** eliges dificultad, rivales (1 a 7), puesto de salida y vueltas. La dificultad cambia lo
@@ -341,6 +354,7 @@ aplica desde la siguiente generación.
 | se estrellan siempre en la misma curva | Bajar *velocidad media* a 0 y subir la población a 400–500 |
 | acaban, pero ya no mejoran | Subir *por segundo ganado* a 80 y bajar *multa por volantazos* a 5 |
 | recortan por el arcén | Subir *multa por segundo en arcén* a 40–60 |
+| se apoyan en los guardarraíles para girar (Nordschleife) | Subir *multa por golpe al muro* a 400 |
 | van dando bandazos | Subir *multa por volantazos* a 60–100 |
 | siguen atascadas tras ~150 generaciones | *Empezar de cero* (es otra semilla) o cargar una IA de otro circuito |
 
@@ -355,6 +369,8 @@ Edita `src/sim/tracks.js`. `mode` decide su modalidad y, con ella, qué enseña 
 con ese radio, `XL3/1` chicane, y `+6`/`-6` para subir o bajar metros. Debe volver al punto de
 partida; si no, el error dice dónde termina. `banking` son los grados de peralte de las curvas más
 cerradas, y las transiciones entre recta y curva se generan solas. Al cambiar un trazado, sus récords dejan de aplicarse.
+
+Para un circuito real, `path` sustituye a `layout`: puntos medidos con su altura y su peralte, como en `src/sim/nordschleife.js`.
 
 ## Con Node 20 o superior (opcional)
 
@@ -378,5 +394,10 @@ npm test
 ```
 
 ## Licencias de terceros
+
+- Trazado y nombres del Nordschleife (`src/sim/nordschleife.js`): © colaboradores de
+  [OpenStreetMap](https://www.openstreetmap.org/copyright), licencia ODbL 1.0.
+- Alturas y peraltes del Nordschleife (`src/sim/nordschleife.js`, `src/render/eifel.js`): ©GeoBasis-DE / LVermGeoRP 2026,
+  [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de (datos modificados).
 
 Three.js (MIT, `vendor/three/LICENSE`) y Barlow Condensed (OFL, `css/fonts/OFL.txt`).

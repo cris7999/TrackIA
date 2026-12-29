@@ -62,6 +62,7 @@ export class ChaseCamera {
       camera.position.y += Math.sin(this.time * 71) * SHAKE * this.rumble;
       camera.rotateZ(Math.sin(this.time * 53) * 0.12 * SHAKE * this.rumble);
     }
+    this.stage.setRange(1);
     this.stage.setFov(this.fov);
     this.stage.focusShadows(pose.x, pose.h, -pose.y);
   }

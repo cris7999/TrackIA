@@ -13,7 +13,7 @@ import { isRaceCompatible, isRaceModel, modelRacers } from '../ai/racing/race-mo
  * curvas. Su coche no tiene ventajas ni recortes.
  */
 const LEVELS = [['facil', 'Fácil', 0.22], ['medio', 'Medio', 0.15], ['dificil', 'Difícil', 0.06], ['experto', 'Experto', 0]];
-const LAPS = [1, 3, 5, 10];
+const LAPS = [1, 3, 5, 10]; // salvo que el circuito diga otra cosa (`laps`): en uno largo se eligen y recuerdan aparte
 /** Con qué coche corren los rivales. Nunca se mezclan categorías: un F1 y un turismo no compiten en nada. */
 const FIELD = [['same', 'Como el tuyo'], ['mixed', 'Mezcla FWD y RWD']];
 const GRID = [['first', 'Primero'], ['middle', 'Mitad'], ['last', 'Último'], ['random', 'Al azar']];
@@ -23,7 +23,7 @@ export class RaceSetup {
   /** @param onStart recibe las opciones de `GrandPrixMode` */
   constructor(app, onStart) {
     this.app = app;
-    this.choice = { rivals: 5, grid: 'last', laps: 3, level: 'medio', field: 'same', model: null, ...preferences.get('grandprix', {}) };
+    this.choice = { rivals: 5, grid: 'last', laps: 3, longLaps: 1, level: 'medio', field: 'same', model: null, ...preferences.get('grandprix', {}) };
     this.choice.rivals = Math.min(Math.max(this.choice.rivals, 1), MAX_CARS - 1);
     this.laps = new Map(); // modelo → tiempo por vuelta en cada nivel
     this.onStart = onStart;
@@ -44,7 +44,7 @@ export class RaceSetup {
   }
 
   show() {
-    const { choice } = this, models = this.models();
+    const { choice } = this, { def } = this.app.track, models = this.models();
     if (!models.some((m) => m.id === choice.model)) choice.model = models[0]?.id ?? null;
     const rivals = h('input', { type: 'range', min: 1, max: MAX_CARS - 1, step: 1, value: choice.rivals, id: 'setup-rivals' });
     const count = h('output', {}, String(choice.rivals));
@@ -59,7 +59,7 @@ export class RaceSetup {
       h('label', { className: 'slider' }, 'Rivales ', count, rivals),
       ...(this.#otherTrack() ? [this.#choices('Coches', 'field', FIELD)] : []),
       this.#choices('Sales', 'grid', GRID),
-      this.#choices('Vueltas', 'laps', LAPS.map((n) => [n, String(n)])),
+      this.#choices('Vueltas', def.laps ? 'longLaps' : 'laps', (def.laps ?? LAPS).map((n) => [n, String(n)])),
       ...(models.length > 1 ? [h('label', { className: 'field' }, 'Pilotos', pilots)] : []),
     );
     this.#showPace();
@@ -105,7 +105,7 @@ export class RaceSetup {
       const { store } = this.app, other = choice.field === 'mixed' ? this.#otherTrack() : null;
       const racers = modelRacers(await store.loadModel(choice.model));
       const guests = other && { vehicle: other.vehicle, racers: modelRacers(await store.loadModel(this.models(other)[0].id)) };
-      this.onStart({ ...raceOptions(choice, racers), guests });
+      this.onStart({ ...raceOptions(choice, racers), ...(this.app.track.def.laps && { laps: choice.longLaps }), guests });
     } catch (error) {
       $('setup-note').textContent = `No se pudo preparar la carrera: ${error.message}`;
       $('setup-note').classList.add('error');

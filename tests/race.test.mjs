@@ -76,12 +76,15 @@ function roll(race, seconds) {
 
 test('cada circuito es de una sola modalidad y el de carrera es más ancho y sin saltos', () => {
   for (const d of TRACK_DEFS) assert.ok([TIME_TRIAL, GRID_RACE].includes(d.mode), d.id);
-  assert.deepEqual(tracksFor(TIME_TRIAL).map((d) => d.id), ['valle', 'costa', 'cumbre']);
-  assert.deepEqual(tracksFor(GRID_RACE).map((d) => d.id), ['ribera', 'llanura', 'cantera']);
+  assert.deepEqual(tracksFor(TIME_TRIAL).map((d) => d.id), ['valle', 'costa', 'cumbre', 'nordschleife']);
+  assert.deepEqual(tracksFor(GRID_RACE).map((d) => d.id), ['ribera', 'llanura', 'cantera', 'nordschleife-carrera']);
+  const widestCar = Math.max(...VEHICLES.map((v) => v.halfWidth * 2));
   const widest = Math.max(...tracksFor(TIME_TRIAL).map((d) => d.roadWidth));
   for (const d of tracksFor(GRID_RACE)) {
-    assert.ok(d.roadWidth >= 1.5 * widest, d.id);
     const t = buildTrack(d);
+    assert.ok(widestCar * 4 < d.roadWidth, `${d.id}: caben cuatro en paralelo`);
+    if (d.path) continue; // un circuito real es como es: más estrecho, y con saltos
+    assert.ok(d.roadWidth >= 1.5 * widest, d.id);
     assert.ok(Math.max(...t.crest.map(Math.abs)) * 70 * 70 < 14 * 0.6, `${d.id}: ni a fondo se despega del suelo`);
     // La parrilla de ocho y la salida caben en recta
     const straight = t.curvature.slice(t.count - Math.ceil(75 / t.spacing), t.count);
@@ -403,16 +406,18 @@ test('las parrillas que vienen con el juego corren limpias y acaban en todos los
     for (let i = 1; i < laps.length; i++) assert.ok(laps[i] > 0 && laps[i] < laps[i - 1], `${name}: ${laps.join(' ')}`);
     assert.ok(laps[0] < laps[3] * 1.25, `${name}: en Fácil tiene que seguir siendo una carrera (${laps.join(' ')})`);
     let contacts = 0;
-    for (let k = 0; k < 6; k++) {
-      const race = new GrandPrix(t, 6, 2), crew = new Crew(race);
+    const [races, rounds] = t.length > 10000 ? [2, 1] : [6, 2], limit = Math.max(200, (t.length * rounds) / 20);
+    for (let k = 0; k < races; k++) {
+      const race = new GrandPrix(t, 6, rounds), crew = new Crew(race);
       race.reset(race.cars.map((_, i) => (i + k) % 6));
       race.cars.forEach((_, i) => crew.assign(i, racers, (i % count) * RACER_SIZE, i * 0.02));
       crew.start();
-      while (!race.time.every((x) => x > 0) && race.seconds < 200) { crew.think(); race.step(crew.controls); }
+      while (!race.time.every((x) => x > 0) && race.seconds < limit) { crew.think(); race.step(crew.controls); }
       assert.ok(race.time.every((x) => x > 0), `${name}: alguien no acaba`);
       assert.equal(crew.rescues.reduce((x, y) => x + y), 0, `${name}: alguien se atasca`);
       contacts += race.contacts.reduce((x, y) => x + y) / 2;
     }
-    assert.ok(contacts <= 24, `${name}: ${contacts} toques en 6 carreras`);
+    const km = (races * rounds * t.length) / 1000;
+    assert.ok(contacts <= Math.max(24, km), `${name}: ${contacts} toques en ${km.toFixed(0)} km de carrera`);
   }
 });

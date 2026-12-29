@@ -2,6 +2,7 @@ import { $, h, setText } from '../ui/dom.js';
 import { formatTime } from '../ui/format.js';
 import { DriverInput } from '../ui/input.js';
 import { MiniMap } from '../ui/minimap.js';
+import { showPlace } from '../ui/place.js';
 import { overlay } from '../ui/overlay.js';
 import { DT } from '../sim/config.js';
 import { GapClock, GrandPrix } from '../sim/grand-prix.js';
@@ -241,6 +242,7 @@ export class GrandPrixMode {
   #updateHud(dt) {
     const { race } = this, car = race.cars[PLAYER];
     setText($('hud-speed'), String(Math.round(Math.abs(car.forwardSpeed) * 3.6)));
+    showPlace(this.app.track, car);
     this.pack.cars.forEach((c, i) => this.map.move(this.dots[i], c.pose));
     let text = '', small = false;
     if (this.countdown > 0) text = String(Math.ceil(this.countdown));

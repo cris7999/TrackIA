@@ -63,6 +63,8 @@ export class Stage {
     this.scenery?.dispose();
     this.scenery = new TrackScenery(track);
     this.scene.add(this.scenery.group);
+    this.range = 0; // lo que alcanza la vista depende del circuito
+    this.setRange(1);
 
     const theme = track.def.theme;
     const top = new THREE.Color(theme.sky), haze = new THREE.Color(theme.haze), c = new THREE.Color();
@@ -86,6 +88,20 @@ export class Stage {
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
   }
 
+  /** Hasta dónde se ve: 1 = conduciendo; más, para abarcar un circuito entero desde lejos. */
+  setRange(scale) {
+    if (this.range === scale) return;
+    this.range = scale;
+    if (this.scenery?.terrain) this.scenery.terrain.forest.visible = scale < 3;
+    this.scene.fog.near = 260 * scale;
+    this.scene.fog.far = 1100 * scale;
+    this.camera.near = 0.3 * scale;
+    // Pasada la niebla no se ve nada: en un circuito con relieve hay demasiado detrás como para dibujarlo.
+    this.camera.far = scale > 1 || !this.scenery?.track.def.relief ? 2400 * scale : 1250;
+    this.sky.scale.setScalar(Math.min(this.camera.far / 2400, 1) || 1);
+    this.camera.updateProjectionMatrix();
+  }
+
   setFov(fov) {
     if (Math.abs(this.camera.fov - fov) < 0.05) return;
     this.camera.fov = fov;
@@ -95,6 +111,8 @@ export class Stage {
   /** Cámara libre centrada en el circuito. */
   showOverview() {
     const { x, y, radius } = this.scenery.bounds;
+    this.setRange(radius > 700 ? radius / 300 : 1);
+    this.orbit.maxDistance = Math.max(900, radius * 3);
     this.orbit.target.set(x, 0, -y);
     this.camera.position.set(x, radius * 1.05, -y + radius * 1.0);
     this.setFov(55);

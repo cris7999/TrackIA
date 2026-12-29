@@ -1,3 +1,5 @@
+import { NORDSCHLEIFE } from './nordschleife.js';
+
 /** Modalidades. Cada circuito pertenece a una sola y el menú solo ofrece lo que tiene sentido en ella. */
 export const TIME_TRIAL = 'contrarreloj'; // solo en pista, contra el crono o contra fantasmas
 export const GRID_RACE = 'carrera'; //       parrilla, varias vueltas y contacto real entre coches
@@ -14,7 +16,14 @@ export const GRID_RACE = 'carrera'; //       parrilla, varias vueltas y contacto
  * `banking` es el peralte de las curvas más cerradas, en grados; las amplias tienen menos.
  * El recorrido debe cerrar (volver al inicio con el mismo rumbo y altura);
  * `buildTrack` lanza un error que indica cuánto falta si no lo hace.
+ *
+ * En vez de `layout`, un circuito real lleva `path`: el trazado medido, con su altura y su peralte (ver `nordschleife.js`).
+ * Otros campos opcionales: `rails` pone muros también en contrarreloj, `relief` dibuja el terreno que lo rodea,
+ * `laps` cambia las vueltas que ofrece el menú de carrera.
  */
+const EIFEL_CREDIT = 'Trazado © colaboradores de OpenStreetMap (ODbL). Relieve ©GeoBasis-DE / LVermGeoRP 2026 (dl-de/by-2-0), modificado.';
+const EIFEL_THEME = { ground: '#6f9857', groundAlt: '#658d4f', shoulder: '#7fa065', road: '#4b4d55', concrete: '#8d8e8b', sky: '#a9c6da', haze: '#dbe6e6', accent: '#d5302f', rail: '#aeb6bf' };
+
 export const TRACK_DEFS = [
   {
     id: 'valle',
@@ -59,6 +68,21 @@ export const TRACK_DEFS = [
     theme: { ground: '#c9d6df', groundAlt: '#bccbd6', shoulder: '#8ea6b8', road: '#46424f', sky: '#9db9d9', haze: '#eef1f5', accent: '#e0457b' },
   },
   {
+    id: 'nordschleife',
+    mode: TIME_TRIAL,
+    name: 'Nordschleife',
+    difficulty: 'Extrema',
+    blurb: 'El Nürburgring antiguo, a escala real: 20,8 km y casi 300 m de desnivel.',
+    path: NORDSCHLEIFE,
+    credit: EIFEL_CREDIT,
+    relief: 'eifel',
+    rails: true,
+    roadWidth: 11,
+    shoulder: 2.5,
+    checkpoints: 39,
+    theme: EIFEL_THEME,
+  },
+  {
     id: 'ribera',
     mode: GRID_RACE,
     name: 'Ribera',
@@ -99,6 +123,21 @@ export const TRACK_DEFS = [
     checkpoints: 16,
     layout: 'S8 L1 L1 S1 R2+2 S3 L2+2 R1 L1 S1 L1 S2 R1 R1 S2 L1 S1 R2+2 L1 L1 S5-4 R1 S1 XL3/1 S1 L1 S3 L1 S6-2 XR3/1 S6',
     theme: { ground: '#c98f6b', groundAlt: '#bf8460', shoulder: '#d9c3a5', road: '#46424c', sky: '#a7c8dd', haze: '#f3e6da', accent: '#f2a541' },
+  },
+  {
+    id: 'nordschleife-carrera',
+    mode: GRID_RACE,
+    name: 'Nordschleife',
+    difficulty: 'Resistencia',
+    blurb: 'El Nürburgring antiguo, a escala real: estrecho, sin escapatorias y con 20,8 km por vuelta.',
+    path: NORDSCHLEIFE,
+    credit: EIFEL_CREDIT,
+    relief: 'eifel',
+    roadWidth: 15,
+    shoulder: 2.5,
+    checkpoints: 39,
+    laps: [1, 2, 3],
+    theme: EIFEL_THEME,
   },
 ];
 
