@@ -321,6 +321,17 @@ test('Nordschleife: medidas reales, los mismos metros en las dos modalidades y s
   assert.ok(race.respawns === 0 && !race.car.off && race.car.x !== solo.px[0]);
 });
 
+test('Imola: medidas reales y los mismos metros en las dos modalidades', () => {
+  const [solo, grid] = ['imola', 'imola-carrera'].map((id) => buildTrack(getTrackDef(id)));
+  assert.ok(Math.abs(solo.length - 4909) < 25, `${solo.length} m`);
+  assert.deepEqual(solo.px, grid.px);
+  const climb = Math.max(...solo.ph) - Math.min(...solo.ph);
+  assert.ok(climb > 32 && climb < 37, `${climb} m de desnivel`);
+  const at = (name) => solo.blockOf.findIndex((b) => solo.blocks[b].name === name) * solo.spacing;
+  assert.ok(at('Tamburello') < at('Tosa') && at('Tosa') < at('Piratella') && at('Piratella') < at('Rivazza'));
+  assert.ok(solo.heading[solo.count] - solo.heading[0] > 6, 'se corre en sentido antihorario');
+});
+
 test('el diferencial sobrevive a caídas y reapariciones del fantasma', () => {
   const race = new Race(track);
   const c = createControls();

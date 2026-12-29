@@ -76,8 +76,8 @@ function roll(race, seconds) {
 
 test('cada circuito es de una sola modalidad y el de carrera es más ancho y sin saltos', () => {
   for (const d of TRACK_DEFS) assert.ok([TIME_TRIAL, GRID_RACE].includes(d.mode), d.id);
-  assert.deepEqual(tracksFor(TIME_TRIAL).map((d) => d.id), ['valle', 'costa', 'cumbre', 'nordschleife']);
-  assert.deepEqual(tracksFor(GRID_RACE).map((d) => d.id), ['ribera', 'llanura', 'cantera', 'nordschleife-carrera']);
+  assert.deepEqual(tracksFor(TIME_TRIAL).map((d) => d.id), ['valle', 'costa', 'cumbre', 'nordschleife', 'imola']);
+  assert.deepEqual(tracksFor(GRID_RACE).map((d) => d.id), ['ribera', 'llanura', 'cantera', 'nordschleife-carrera', 'imola-carrera']);
   const widestCar = Math.max(...VEHICLES.map((v) => v.halfWidth * 2));
   const widest = Math.max(...tracksFor(TIME_TRIAL).map((d) => d.roadWidth));
   for (const d of tracksFor(GRID_RACE)) {

@@ -2,9 +2,9 @@
 
 Carreras 3D arcade con IAs que aprenden a conducir por neuroevolución. Dos modalidades:
 
-- **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa, Cumbre y Nordschleife.
+- **Contrarreloj:** solo en pista, contra el cronómetro o contra fantasmas. Circuitos Valle, Costa, Cumbre, Nordschleife e Imola.
 - **Carrera:** parrilla, vueltas y contacto real contra hasta siete IAs entrenadas para competir en
-  grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho, y Nordschleife. Sin fantasmas.
+  grupo. Circuitos Ribera, Llanura y Cantera, de 22 a 24 m de ancho, Nordschleife e Imola. Sin fantasmas.
 
 En las dos se elige coche: **F1** o **Turismo**, y el turismo con tracción **delantera** o **trasera**. Cada
 uno tiene su física, sus récords, sus fantasmas y sus IAs.
@@ -192,6 +192,17 @@ peralte de cada curva, de un modelo láser del terreno de un metro de detalle.
 
 Los datos están en `src/sim/nordschleife.js` y `src/render/eifel.js`; el terreno y el bosque los dibuja `src/render/terrain.js`.
 
+## Imola
+
+El Autodromo Enzo e Dino Ferrari con su trazado actual, también a escala real y en las dos modalidades: 4,9 km y 34 m de
+desnivel, de la subida a Piratella a la bajada de Rivazza. El trazado sale de OpenStreetMap; las alturas y los peraltes,
+de un modelo láser del terreno de 50 cm de detalle.
+
+- **Ancho:** 12 m en contrarreloj y 15 m en carrera, con 4 m de grava a cada lado y guardarraíles. El de verdad mide entre 10 y 15.
+- **Variante Alta:** sus dos curvas son algo más abiertas que las reales, hasta 4 m, para que la física vaya fina.
+
+Los datos están en `src/sim/imola.js` y `src/render/santerno.js`.
+
 ## Carrera
 
 | Circuito | Tipo | Largo y ancho | Cómo es |
@@ -200,6 +211,7 @@ Los datos están en `src/sim/nordschleife.js` y `src/render/eifel.js`; el terren
 | Llanura | Alta velocidad | 2420 m · 24 m | Rectas de 500 y 340 m para ir a rebufo, curvas largas de apoyo y dos frenadas fuertes |
 | Cantera | Técnico | 2122 m · 22 m | Tres horquillas, chicanes y enlazadas, con una recta donde adelantar |
 | Nordschleife | Resistencia | 20 772 m · 15 m | El Nürburgring antiguo. Estrecho, ciego y sin escapatorias |
+| Imola | Clásico | 4902 m · 15 m | Rápido, con subidas y bajadas, y chicanes donde frenar tarde |
 
 Llanura y Cantera tienen desniveles suaves y escapatoria entre la pista y el muro. Se definen en
 `src/sim/tracks.js`. Cada circuito lleva pilotos entrenados para cada coche.
@@ -354,7 +366,7 @@ aplica desde la siguiente generación.
 | se estrellan siempre en la misma curva | Bajar *velocidad media* a 0 y subir la población a 400–500 |
 | acaban, pero ya no mejoran | Subir *por segundo ganado* a 80 y bajar *multa por volantazos* a 5 |
 | recortan por el arcén | Subir *multa por segundo en arcén* a 40–60 |
-| se apoyan en los guardarraíles para girar (Nordschleife) | Subir *multa por golpe al muro* a 400 |
+| se apoyan en los guardarraíles para girar (Nordschleife, Imola) | Subir *multa por golpe al muro* a 400 |
 | van dando bandazos | Subir *multa por volantazos* a 60–100 |
 | siguen atascadas tras ~150 generaciones | *Empezar de cero* (es otra semilla) o cargar una IA de otro circuito |
 
@@ -399,5 +411,10 @@ npm test
   [OpenStreetMap](https://www.openstreetmap.org/copyright), licencia ODbL 1.0.
 - Alturas y peraltes del Nordschleife (`src/sim/nordschleife.js`, `src/render/eifel.js`): ©GeoBasis-DE / LVermGeoRP 2026,
   [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de (datos modificados).
+- Trazado y nombres de Imola (`src/sim/imola.js`): © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), licencia ODbL 1.0.
+- Alturas y peraltes de Imola (`src/sim/imola.js`, `src/render/santerno.js`): Regione Emilia-Romagna, DTM RER 2022,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (datos modificados).
+- Esquina sureste del relieve de Imola (`src/render/santerno.js`): Tarquini S., Isola I., Favalli M., Battistini A., Dotta G.,
+  [TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1), INGV, 2023, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (datos modificados).
 
 Three.js (MIT, `vendor/three/LICENSE`) y Barlow Condensed (OFL, `css/fonts/OFL.txt`).

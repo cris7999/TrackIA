@@ -2,21 +2,27 @@ import * as THREE from 'three';
 import { MeshBuilder } from './geometry.js';
 import { createRng } from '../ai/genetic.js';
 import { EIFEL } from './eifel.js';
+import { SANTERNO } from './santerno.js';
 
-const RELIEFS = { eifel: EIFEL };
+/** Copas de cada tipo de árbol, de abajo arriba: [tamaño, altura, estrechamiento, tono]. */
+const FIR = { color: '#3f6b43', crown: [[[4, 3.4, 4], 3, 0.42, 0.92], [[2.7, 4, 2.7], 6.1, 0.04, 1.08]] };
+const LEAFY = { color: '#5b8a3c', crown: [[[4.2, 1.8, 4.2], 2.5, 1.25, 0.86], [[5.2, 2.6, 5.2], 4.7, 0.6, 1.06]] };
 
-const FINE = 6; //           cada celda del relieve se parte en 6 × 6 cerca de la pista
+/** Por circuito: su relieve, sus árboles, metros de pista por árbol y lado, y árboles sueltos más allá. */
+const RELIEFS = {
+  eifel: { map: EIFEL, tree: FIR, spacing: 4.5, loose: 11000 },
+  santerno: { map: SANTERNO, tree: LEAFY, spacing: 11, loose: 1900 },
+};
+
+const FINE_SIZE = 8; //      m de las celdas del relieve cerca de la pista
 const NEAR = 70; //          m al eje hasta los que se afina
 const SINK = 0.45; //        m que el terreno queda por debajo del borde de la pista
 const FLAT = 12, BLEND = 42; // m desde el borde: hasta aquí sigue a la pista, y desde aquí es el monte real
-const BLOCK = 6; //          celdas por lado de cada trozo de malla: fuera de la vista no se dibuja
-
-const TREE_SPACING = 4.5; // m de pista por árbol y lado
-const FOREST = 11000; //     árboles sueltos, más allá de la primera línea
+const BLOCK_SIZE = 288; //   m por lado de cada trozo de malla: fuera de la vista no se dibuja
 
 const smoothstep = (t) => { const x = Math.min(Math.max(t, 0), 1); return x * x * (3 - 2 * x); };
 
-/** Muestra del eje más cercana a un punto, con una rejilla para no recorrer los 20 km. */
+/** Muestra del eje más cercana a un punto, con una rejilla para no recorrer el circuito entero. */
 class RoadIndex {
   constructor(track, reach) {
     this.track = track;
@@ -74,7 +80,8 @@ function decodeHeights({ heights, columns, rows }) {
 export class Terrain {
   constructor(track) {
     this.track = track;
-    this.map = RELIEFS[track.def.relief];
+    this.relief = RELIEFS[track.def.relief];
+    this.map = this.relief.map;
     this.grid = decodeHeights(this.map);
     this.road = new RoadIndex(track, NEAR + 1);
     this.group = new THREE.Group();
@@ -121,7 +128,8 @@ export class Terrain {
   }
 
   #ground() {
-    const { cell, columns, rows, x0, y0 } = this.map, { theme } = this.track.def, step = cell / FINE;
+    const { cell, columns, rows, x0, y0 } = this.map, { theme } = this.track.def;
+    const FINE = Math.round(cell / FINE_SIZE), BLOCK = Math.round(BLOCK_SIZE / cell), step = cell / FINE;
     const fine = new Uint8Array(columns * rows); // celdas que toca la pista o su orilla
     const { track } = this, reach = Math.ceil(NEAR / cell);
     for (let k = 0; k < track.count; k += 4) {
@@ -179,32 +187,31 @@ export class Terrain {
     }
   }
 
-  /** Abetos: una hilera irregular a cada lado de la pista y bosque suelto detrás. Agrupados por zonas. */
+  /** Árboles: una hilera irregular a cada lado de la pista y bosque suelto detrás. Agrupados por zonas. */
   #forest() {
-    const { track, map } = this, { cell, columns, rows, x0, y0 } = map, rng = createRng(20832);
-    const zones = new Map(), zoneSize = cell * BLOCK;
+    const { track, map, relief } = this, { cell, columns, rows, x0, y0 } = map, rng = createRng(20832);
+    const zones = new Map(), zoneSize = BLOCK_SIZE;
     const plant = (x, y, scale) => {
       const key = `${Math.floor((x - x0) / zoneSize)}/${Math.floor((y - y0) / zoneSize)}`;
       if (!zones.has(key)) zones.set(key, []);
       zones.get(key).push([x, y, scale]);
     };
     const clear = track.halfTotal + 5;
-    for (let s = 0; s < track.length; s += TREE_SPACING) {
+    for (let s = 0; s < track.length; s += relief.spacing) {
       const i = Math.floor(s / track.spacing);
       for (const side of [1, -1]) {
         const out = clear + 1.5 + rng.uniform() ** 1.6 * 42, x = track.px[i] - track.dirY[i] * side * out, y = track.py[i] + track.dirX[i] * side * out;
         if (this.road.nearest(x, y).distance > clear) plant(x, y, 0.85 + rng.uniform() * 1);
       }
     }
-    for (let n = 0; n < FOREST; n++) {
+    for (let n = 0; n < relief.loose; n++) {
       const x = x0 + rng.uniform() * (columns - 1) * cell, y = y0 + rng.uniform() * (rows - 1) * cell;
       const { i, distance } = this.road.nearest(x, y);
       if (i < 0 || distance > 60) plant(x, y, 1.6 + rng.uniform() * 1.6); // lejos: menos árboles, más grandes
     }
     const tree = new MeshBuilder();
     tree.setColor('#6d5442').box([0.6, 1.6, 0.6], [0, 0.6, 0]);
-    tree.setColor('#ffffff', 0.92).box([4, 3.4, 4], [0, 3, 0], { taperX: 0.42, taperZ: 0.42 });
-    tree.setColor('#ffffff', 1.08).box([2.7, 4, 2.7], [0, 6.1, 0], { taperX: 0.04, taperZ: 0.04 });
+    for (const [size, y, taper, shade] of relief.tree.crown) tree.setColor('#ffffff', shade).box(size, [0, y, 0], { taperX: taper, taperZ: taper });
     const geometry = tree.build(), material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.resources.push(geometry, material);
     const dummy = new THREE.Object3D(), color = new THREE.Color();
@@ -216,7 +223,7 @@ export class Terrain {
         dummy.scale.set(scale, scale * (0.9 + rng.uniform() * 0.5), scale);
         dummy.updateMatrix();
         mesh.setMatrixAt(n, dummy.matrix);
-        mesh.setColorAt(n, color.set('#3f6b43').offsetHSL((rng.uniform() - 0.5) * 0.05, 0.02, (rng.uniform() - 0.5) * 0.09));
+        mesh.setColorAt(n, color.set(relief.tree.color).offsetHSL((rng.uniform() - 0.5) * 0.05, 0.02, (rng.uniform() - 0.5) * 0.09));
       });
       mesh.castShadow = true;
       mesh.computeBoundingSphere();

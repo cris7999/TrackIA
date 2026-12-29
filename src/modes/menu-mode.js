@@ -9,7 +9,7 @@ import { preferences } from '../storage/store.js';
 import { RaceSetup } from './race-setup.js';
 import { RivalPicker } from './rival-picker.js';
 
-const LONG = 1500; //                  m de radio: un circuito así no cabe en una vista, se sobrevuela
+const LONG = 800;  //                  m de radio: un circuito así no cabe en una vista, se sobrevuela
 const FLIGHT = { speed: 38, back: 42, up: 24, ahead: 24 }; // m/s y m
 const DRIVES = { FWD: 'Delantera', RWD: 'Trasera' };
 
@@ -157,6 +157,7 @@ export class MenuMode {
         app.selectTrack(def.id);
         preferences.set(`track/${def.mode}`, def.id);
         if (racing) this.setup.show();
+        this.#showBlurb();
         if (!$('rivals').hidden) this.picker.show();
         this.#loadShowcase();
       };
@@ -164,12 +165,21 @@ export class MenuMode {
         new MiniMap(track, 76, 64).element,
         h('div', {},
           h('h3', {}, def.name),
-          h('p', {}, `${def.difficulty} · ${Math.round(track.length)}${racing ? ` × ${def.roadWidth}` : ''} m`),
-          racing ? h('p', { className: 'record' }, def.blurb) : h('p', { className: 'record' }, record ? `Tú ${formatTime(record.time)}` : 'Sin récord',
-            best ? ` · IA ${formatTime(best.time)}` : ''),
+          h('p', {}, racing ? def.difficulty : `${def.difficulty} · ${Math.round(track.length)} m`),
+          ...(racing ? [h('p', { className: 'record' }, `${Math.round(track.length)} × ${def.roadWidth} m`)] : [
+            h('p', { className: 'record' }, record ? `Tú ${formatTime(record.time)}` : 'Sin récord'),
+            h('p', { className: 'record' }, best ? `IA ${formatTime(best.time)}` : 'Sin IA'),
+          ]),
         ));
     });
     $('circuits').replaceChildren($('circuits').firstElementChild, ...cards);
+    this.#showBlurb();
+  }
+
+  /** En carrera, cómo es el circuito elegido: en una línea aparte, que en las fichas no cabe. */
+  #showBlurb() {
+    $('circuit-blurb').hidden = this.discipline !== GRID_RACE;
+    $('circuit-blurb').textContent = this.app.track.def.blurb;
   }
 
   #dropShowcase() {

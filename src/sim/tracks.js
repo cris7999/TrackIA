@@ -1,3 +1,4 @@
+import { IMOLA } from './imola.js';
 import { NORDSCHLEIFE } from './nordschleife.js';
 
 /** Modalidades. Cada circuito pertenece a una sola y el menú solo ofrece lo que tiene sentido en ella. */
@@ -23,6 +24,8 @@ export const GRID_RACE = 'carrera'; //       parrilla, varias vueltas y contacto
  */
 const EIFEL_CREDIT = 'Trazado © colaboradores de OpenStreetMap (ODbL). Relieve ©GeoBasis-DE / LVermGeoRP 2026 (dl-de/by-2-0), modificado.';
 const EIFEL_THEME = { ground: '#6f9857', groundAlt: '#658d4f', shoulder: '#7fa065', road: '#4b4d55', concrete: '#8d8e8b', sky: '#a9c6da', haze: '#dbe6e6', accent: '#d5302f', rail: '#aeb6bf' };
+const IMOLA_CREDIT = 'Trazado © colaboradores de OpenStreetMap (ODbL). Relieve: Regione Emilia-Romagna (CC BY 3.0) y TINITALY 1.1, INGV (CC BY 4.0), modificados.';
+const IMOLA_THEME = { ground: '#8fb35c', groundAlt: '#85a953', shoulder: '#c9bd94', road: '#4a4c55', sky: '#8fc3ea', haze: '#e9efe6', accent: '#d5302f', rail: '#b9c0c6' };
 
 export const TRACK_DEFS = [
   {
@@ -83,6 +86,21 @@ export const TRACK_DEFS = [
     theme: EIFEL_THEME,
   },
   {
+    id: 'imola',
+    mode: TIME_TRIAL,
+    name: 'Imola',
+    difficulty: 'Difícil',
+    blurb: 'El Enzo e Dino Ferrari, a escala real: chicanes, frenadas cuesta abajo y 34 m de desnivel.',
+    path: IMOLA,
+    credit: IMOLA_CREDIT,
+    relief: 'santerno',
+    rails: true,
+    roadWidth: 12,
+    shoulder: 4,
+    checkpoints: 12,
+    theme: IMOLA_THEME,
+  },
+  {
     id: 'ribera',
     mode: GRID_RACE,
     name: 'Ribera',
@@ -138,6 +156,20 @@ export const TRACK_DEFS = [
     checkpoints: 39,
     laps: [1, 2, 3],
     theme: EIFEL_THEME,
+  },
+  {
+    id: 'imola-carrera',
+    mode: GRID_RACE,
+    name: 'Imola',
+    difficulty: 'Clásico',
+    blurb: 'El Enzo e Dino Ferrari, a escala real: rápido, con subidas y bajadas, y chicanes donde frenar tarde.',
+    path: IMOLA,
+    credit: IMOLA_CREDIT,
+    relief: 'santerno',
+    roadWidth: 15,
+    shoulder: 4,
+    checkpoints: 12,
+    theme: IMOLA_THEME,
   },
 ];
 
