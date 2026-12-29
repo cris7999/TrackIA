@@ -6,8 +6,7 @@
  *   node tools/train.mjs --track valle --car turismo-fwd --generations 500
  *   node tools/train.mjs --resume ia-xxxx --generations 500
  *
- * En los circuitos de carrera entrena pilotos de carrera, por fases. `--resume` admite tanto uno de
- * ellos como una IA de contrarreloj, que se usa de punto de partida:
+ * En los circuitos de carrera entrena pilotos de carrera, por fases:
  *
  *   node tools/train.mjs --track ribera --generations 900 --name "Parrilla"
  */
@@ -29,7 +28,7 @@ const { values: args } = parseArgs({
     track: { type: 'string' },
     car: { type: 'string' },
     generations: { type: 'string', default: '300' },
-    population: { type: 'string', default: '300' },
+    population: { type: 'string' }, // 300 en contrarreloj, 64 en carrera
     workers: { type: 'string', default: String(Math.max(availableParallelism() - 1, 1)) },
     seed: { type: 'string', default: String(Date.now() % 1e9) },
     name: { type: 'string' },
@@ -55,9 +54,9 @@ if (!vehicle) {
 }
 
 const pool = new EvaluatorPool(nodeWorker, +args.workers);
-const racing = trackDef.mode === GRID_RACE;
-const trainer = new (racing ? RaceTrainer : Trainer)({ track: buildTrack(trackDef, vehicle), pool, populationSize: +args.population, seed: +args.seed, model });
-console.log(`${trackDef.name} · ${vehicle.name}: ${trainer.track.length.toFixed(0)} m · población ${args.population} · ${pool.size} hilos · semilla ${args.seed}`);
+const racing = trackDef.mode === GRID_RACE, population = +(args.population ?? (racing ? 64 : 300));
+const trainer = new (racing ? RaceTrainer : Trainer)({ track: buildTrack(trackDef, vehicle), pool, populationSize: population, seed: +args.seed, model });
+console.log(`${trackDef.name} · ${vehicle.name}: ${trainer.track.length.toFixed(0)} m · población ${population} · ${pool.size} hilos · semilla ${args.seed}`);
 
 const total = +args.generations, started = performance.now();
 for (let i = 1; i <= total; i++) {

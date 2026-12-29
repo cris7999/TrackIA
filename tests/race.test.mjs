@@ -13,8 +13,10 @@ import { isCompatible } from '../src/ai/model.js';
 import { collectLaps, staleModels } from '../src/ai/rivals.js';
 import { EvaluatorPool } from '../src/ai/pool.js';
 import { Trainer } from '../src/ai/trainer.js';
-import { Crew, soloLap } from '../src/ai/racing/crew.js';
-import { PACE_SIZE, RACER_SIZE, RaceDriver, TRAFFIC_SIZE, createSeat } from '../src/ai/racing/race-driver.js';
+import { Crew, LEVELS, soloLap } from '../src/ai/racing/crew.js';
+import { Guide, paceSize, sliceCount } from '../src/ai/racing/guide.js';
+import { HEAT, RaceEvaluator } from '../src/ai/racing/race-evaluator.js';
+import { RaceDriver, TRAFFIC_SIZE, createSeat, racerSize } from '../src/ai/racing/race-driver.js';
 import { isRaceCompatible, modelRacers } from '../src/ai/racing/race-model.js';
 import { RACE_REWARD, Referee } from '../src/ai/racing/race-reward.js';
 import { ROOM, claim, giveRoom } from '../src/ai/racing/give-room.js';
@@ -25,6 +27,7 @@ import { TRAFFIC_INPUTS, senseTraffic } from '../src/ai/racing/traffic.js';
 import { nodeWorker } from '../tools/node-pool.mjs';
 
 const def = tracksFor(GRID_RACE)[0], track = buildTrack(def);
+const PACE_SIZE = paceSize(track), RACER_SIZE = racerSize(track);
 const STRAIGHT = track.length - 230; // comienzo de la recta de meta
 
 /** Cada circuito de carrera con cada coche. */
@@ -187,7 +190,7 @@ test('dejar espacio: contiene a quien se cierra, por los dos lados, y no toca a 
 
 test('dejar espacio: por dentro de una curva y con alguien por fuera, afloja', () => {
   const at = track.curvature.findIndex((k, i) => k > 0.015 && track.curvature[i + 10] > 0.015) * track.spacing;
-  const pace = new RaceDriver(track).pace.pace;
+  const pace = new RaceDriver(track).notes;
   const act = (other) => {
     const race = new GrandPrix(track, 2, 9);
     race.clear();
@@ -222,8 +225,8 @@ test('de morro contra el muro sabe salir solo, sin esperar a que lo recoloquen',
 
 test('un jugador que adelanta por su carril no se lleva golpes', () => {
   for (const { name, t } of EVENTS) {
-    const { racers, count } = shipped(t), race = new GrandPrix(t, 2, 99), crew = new Crew(race);
-    const pace = crew.drivers[0].pace.pace, n = 40;
+    const { racers, count, size } = shipped(t), race = new GrandPrix(t, 2, 99), crew = new Crew(race);
+    const pace = crew.drivers[0].notes, n = 40;
     let hits = 0, passes = 0;
     for (let k = 0; k < n; k++) {
       const lane = (k % 2 ? 1 : -1) * (4 + (k % 5) * 0.5), at = (k / n) * t.length;
@@ -233,7 +236,7 @@ test('un jugador que adelanta por su carril no se lleva golpes', () => {
         race.place(i, at + d, o, pace[race.cars[i].index] * 0.8);
       }
       race.settle();
-      crew.assign(0, racers, (k % count) * RACER_SIZE, 0.24);
+      crew.assign(0, racers, (k % count) * size, 0.24);
       crew.assignLane(1, lane, 0.93);
       crew.start();
       for (let q = 0; q < 30 * TICK_RATE && !race.contacts[0]; q++) {
@@ -288,27 +291,56 @@ test('el radar distingue delante, detrás y ángulos muertos, y en aire limpio n
   assert.ok(input[13] < input[14], 'queda más pista a la derecha');
 });
 
-test('en aire limpio el piloto de carrera conduce igual que su red de ritmo', () => {
+/** Un asiento con pesos cualesquiera, como los que prepara `Crew`. */
+const seatOf = (driver, weights, traffic) =>
+  createSeat({ plan: driver.guide.plan(weights, 0), traffic, trafficAt: PACE_SIZE });
+
+test('en aire limpio el piloto de carrera conduce igual que su capa de ritmo', () => {
   const race = scene([0, 1, 50]), driver = new RaceDriver(track);
   const weights = Float32Array.from({ length: RACER_SIZE }, (_, i) => Math.sin(i * 7.3) * 0.5);
-  const a = createControls(), b = createControls(), seat = { pace: weights, trafficAt: PACE_SIZE };
-  driver.decide(race, 0, a, createSeat({ ...seat, traffic: weights }));
-  driver.decide(race, 0, b, createSeat(seat));
+  const a = createControls(), b = createControls();
+  driver.decide(race, 0, a, seatOf(driver, weights, weights));
+  driver.decide(race, 0, b, seatOf(driver, weights, null));
   assert.deepEqual(a, b);
 });
 
 test('reacciona igual a un rival por la izquierda que por la derecha', () => {
-  // Recta de meta: solo cambia el lado. La red de ritmo va a cero para ver únicamente la de tráfico.
+  // Recta de meta: solo cambia el lado. La trazada va por el eje para ver únicamente la red de tráfico.
   const weights = Float32Array.from({ length: RACER_SIZE }, (_, i) => (i < PACE_SIZE ? 0 : Math.sin(i * 7.3) * 0.5));
   const react = (side) => {
-    const controls = createControls(), driver = new RaceDriver(track);
-    driver.decide(scene([20, 0, 50], [32, side * 2, 44], [6, side * -1, 54], [21, side * 3.4, 50]), 0, controls,
-      createSeat({ pace: weights, traffic: weights, trafficAt: PACE_SIZE }));
+    const controls = createControls(), driver = new RaceDriver(track), seat = seatOf(driver, weights, weights);
+    for (const field of ['line', 'slope', 'curve']) seat.plan[field].fill(0);
+    driver.decide(scene([20, 0, 50], [32, side * 2, 44], [6, side * -1, 54], [21, side * 3.4, 50]), 0, controls, seat);
     return controls;
   };
   const left = react(1), right = react(-1);
   assert.ok(Math.abs(left.steer) > 0.001 && Math.abs(left.steer + right.steer) < 1e-3, `${left.steer} ${right.steer}`);
   assert.ok(Math.abs(left.throttle - right.throttle) < 1e-3 && Math.abs(left.brake - right.brake) < 1e-3);
+});
+
+test('sin haber aprendido nada, la capa de ritmo ya completa la vuelta en todos los circuitos', () => {
+  for (const { name, t } of EVENTS) assert.ok(soloLap(t, new Float32Array(racerSize(t))) > 0, name);
+});
+
+test('la trazada de partida cabe en la pista y gira menos que el eje', () => {
+  for (const { name, t } of EVENTS) {
+    const { line, curve } = new Guide(t).plan(new Float32Array(paceSize(t)), 0);
+    const turning = (list) => list.reduce((sum, k) => sum + k * k, 0);
+    assert.ok(line.every((x) => Math.abs(x) + t.vehicle.halfWidth < t.halfRoad), name);
+    assert.ok(turning(curve) < turning(t.curvature.slice(0, t.count)) * 0.75, name);
+  }
+});
+
+test('todos los candidatos de una generación corren las mismas escenas', () => {
+  const evaluator = new RaceEvaluator(track, { reward: RACE_REWARD }), n = 3, scenes = 4;
+  const one = Float32Array.from({ length: TRAFFIC_SIZE }, (_, i) => Math.sin(i * 3.1) * 0.2), genomes = new Float32Array(n * TRAFFIC_SIZE);
+  for (let g = 0; g < n; g++) genomes.set(one, g * TRAFFIC_SIZE);
+  const task = { genomes, pace: new Float32Array(PACE_SIZE), careful: 0.1, rival: new Float32Array(TRAFFIC_SIZE), phase: 1, scenes, seed: 8 };
+  const { results } = evaluator.run({ ...task, from: 0, to: n * scenes }), size = scenes * HEAT.STRIDE;
+  const marks = (g) => Array.from(results.subarray(g * size, (g + 1) * size)).filter((_, i) => i % HEAT.STRIDE !== HEAT.genome);
+  assert.deepEqual(marks(1), marks(0));
+  assert.deepEqual(marks(2), marks(0));
+  assert.ok(new Set(marks(0).filter((_, i) => i % (HEAT.STRIDE - 1) === 0)).size > 1, 'las escenas son distintas entre sí');
 });
 
 test('la recompensa castiga embestir y premia adelantar limpio', () => {
@@ -388,29 +420,20 @@ test('el entrenamiento de carrera no depende del número de hilos, pasa de fase 
   }
 });
 
-test('una IA de contrarreloj sirve de punto de partida para la de carrera', async () => {
-  await withPool(2, async (pool) => {
-    const solo = new Trainer({ track: buildTrack(TRACK_DEFS[0]), pool, populationSize: 60, seed: 1, reward: DEFAULT_REWARD });
-    await solo.runGeneration();
-    const model = solo.toModel('Rápida');
-    const racer = new RaceTrainer({ track, pool, populationSize: 60, seed: 1, model });
-    assert.equal(racer.phase, 0);
-    assert.equal((await racer.runGeneration()).phase, 0);
-  });
-});
-
 test('las parrillas que vienen con el juego corren limpias y acaban en todos los niveles', () => {
   for (const { name, t } of EVENTS) {
-    const { racers, count } = shipped(t);
-    const laps = [0.22, 0.15, 0.06, 0].map((caution) => soloLap(t, racers, caution));
-    for (let i = 1; i < laps.length; i++) assert.ok(laps[i] > 0 && laps[i] < laps[i - 1], `${name}: ${laps.join(' ')}`);
-    assert.ok(laps[0] < laps[3] * 1.25, `${name}: en Fácil tiene que seguir siendo una carrera (${laps.join(' ')})`);
+    const { racers, count, size, levels } = shipped(t);
+    const laps = levels.map(({ caution }) => soloLap(t, racers, caution)), best = laps.at(-1);
+    LEVELS.forEach(({ id, slower }, i) => {
+      assert.equal(levels[i].id, id);
+      assert.ok(laps[i] > 0 && Math.abs(laps[i] / best - 1 - slower) < 0.02, `${name}, ${id}: ${laps.join(' ')}`);
+    });
     let contacts = 0;
     const [races, rounds] = t.length > 10000 ? [2, 1] : [6, 2], limit = Math.max(200, (t.length * rounds) / 20);
     for (let k = 0; k < races; k++) {
       const race = new GrandPrix(t, 6, rounds), crew = new Crew(race);
       race.reset(race.cars.map((_, i) => (i + k) % 6));
-      race.cars.forEach((_, i) => crew.assign(i, racers, (i % count) * RACER_SIZE, i * 0.02));
+      race.cars.forEach((_, i) => crew.assign(i, racers, (i % count) * size, i * 0.02));
       crew.start();
       while (!race.time.every((x) => x > 0) && race.seconds < limit) { crew.think(); race.step(crew.controls); }
       assert.ok(race.time.every((x) => x > 0), `${name}: alguien no acaba`);

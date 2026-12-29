@@ -7,7 +7,6 @@ import { overlay } from '../ui/overlay.js';
 import { DT } from '../sim/config.js';
 import { GapClock, GrandPrix } from '../sim/grand-prix.js';
 import { Crew } from '../ai/racing/crew.js';
-import { RACER_SIZE } from '../ai/racing/race-driver.js';
 import { ChaseCamera } from '../render/chase-camera.js';
 import { PLAYER_COLOR } from '../render/car-mesh.js';
 import { roughness } from '../render/car-pose.js';
@@ -20,7 +19,6 @@ const HUD_INTERVAL = 0.2; // s entre refrescos de la clasificación
 const RESULT_DELAY = 1.4;
 const STUCK_SECONDS = 2.5;
 const PLAYER = 0;
-const SPREAD = 0.04; //      prudencia que separa al rival más rápido del más lento
 
 /** Rivales de carrera: nombre y color fijos. */
 export const RIVALS = [
@@ -41,10 +39,11 @@ export class GrandPrixMode {
 
   /**
    * @param options.racers {racers, count} pilotos de un modelo de carrera
-   * @param options.guests {vehicle, racers} otro coche de la categoría y sus pilotos: uno de cada dos rivales lo lleva
+   * @param options.spread prudencia de más del rival más lento: que no vayan todos en fila
+   * @param options.guests {vehicle, racers, caution, spread} otro coche de la categoría y sus pilotos: uno de cada dos rivales lo lleva
    * @param options.rivals número de rivales
    * @param options.slot puesto de salida del jugador, 0 = pole
-   * @param options.caution prudencia de los rivales: 0 = al límite (ver `RaceDriver.decide`)
+   * @param options.caution prudencia de los rivales: 0 = al límite (ver `Guide.plan`)
    */
   enter(options) {
     const { stage, track } = this.app, { rivals, laps, guests = null, returnTo = 'menu' } = options;
@@ -99,9 +98,8 @@ export class GrandPrixMode {
     race.reset(slots);
     crew.release(PLAYER);
     others.forEach((car, k) => {
-      const { racers, count } = car % 2 && options.guests ? options.guests.racers : options.racers;
-      // Pequeñas diferencias de ritmo: que no vayan todos en fila.
-      crew.assign(car, racers, (k % count) * RACER_SIZE, options.caution + (SPREAD * k) / others.length);
+      const { racers: { racers, count, size }, caution, spread } = car % 2 && options.guests ? options.guests : options;
+      crew.assign(car, racers, (k % count) * size, caution + (spread * k) / others.length);
     });
     crew.start();
     this.clock.reset();

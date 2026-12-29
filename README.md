@@ -217,8 +217,8 @@ Llanura y Cantera tienen desniveles suaves y escapatoria entre la pista y el mur
 `src/sim/tracks.js`. Cada circuito lleva pilotos entrenados para cada coche.
 
 En **Carrera** eliges dificultad, rivales (1 a 7), puesto de salida y vueltas. La dificultad cambia lo
-cerca del límite que conducen: en Fácil frenan antes, pasan más despacio por las curvas y no pisan a fondo en recta. El menú
-enseña el tiempo por vuelta de cada nivel.
+cerca del límite que conducen: Experto va al máximo, y Difícil, Medio y Fácil ruedan un 4, un 9 y un 15 % más
+lentos, porque frenan antes y apuran menos las curvas. En recta todos van a fondo. El menú enseña el tiempo por vuelta de cada nivel.
 
 Los rivales llevan tu mismo coche. Con un turismo puedes elegir **Mezcla FWD y RWD**: se alternan los dos, cada uno
 con sus pilotos. Los F1 y los turismos nunca se mezclan.
@@ -248,11 +248,14 @@ Los choques se ajustan en `CONTACT` y el rebufo en `SLIPSTREAM` (`src/sim/config
 ### La IA de carrera
 
 Es otra IA, con sus propios archivos (`src/ai/racing/`), su entrenador y su tipo de modelo
-(`race-model`): ni las de contrarreloj aparecen en la parrilla ni al revés. Son dos redes en cascada:
+(`race-model`): ni las de contrarreloj aparecen en la parrilla ni al revés. Tiene dos capas:
 
-1. **Ritmo:** la misma red que la de contrarreloj. Sabe ir rápido y no ve a nadie.
-2. **Tráfico:** mira a los rivales y corrige a la primera. Le indica por qué línea ir y añade o quita
-   volante, gas y freno. Con aire limpio no interviene, así que se conduce por la trazada óptima.
+1. **Ritmo** (`guide.js`): un piloto clásico sigue una trazada con su perfil de velocidad. Ambos se calculan con la
+   geometría del circuito y el agarre del coche, así que sin entrenar ya completa la vuelta. Lo que aprende es a
+   mejorarlos: mueve la trazada en 64 puntos o más (uno cada 38 m en los circuitos largos), decide cuánto agarre apurar en cada uno y añade una red pequeña que
+   corrige volante, gas y freno.
+2. **Tráfico:** una red que mira a los rivales y corrige a la anterior. Le indica a cuántos metros de su trazada ir y
+   añade o quita volante, gas y freno. Con aire limpio no interviene.
 
 La de tráfico recibe la distancia, el lado y la velocidad relativa del coche de delante y del de detrás;
 la distancia y el lado del segundo por delante; quién va en paralelo a cada lado (los ángulos muertos);
@@ -266,7 +269,7 @@ izquierda que por la derecha. Sin eso cogía la manía de irse siempre hacia el 
 
 #### Dejar espacio
 
-Por encima de las dos redes hay una regla fija, en `src/ai/racing/give-room.js`, que se cumple siempre:
+Por encima de las dos capas hay una regla fija, en `src/ai/racing/give-room.js`, que se cumple siempre:
 
 - **De quién es el carril:** de quien ya va en paralelo, aunque solo asome el morro, y de quien llega por
   otro carril y va a asomar enseguida. Hasta ese momento la IA puede defenderse.
@@ -299,20 +302,27 @@ Aprende por fases, y pasa sola de una a otra:
 
 | Fase | Qué hace |
 |---|---|
-| Ritmo en solitario | Aprende a ir rápido en todos los niveles de dificultad. Si cargas una IA de contrarreloj, parte de lo que ya sabe |
-| Duelos | Tres coches, uno de ellos sin mirar a nadie. Las multas por contacto se rebajan para que se atreva a adelantar |
-| Pelotón | Seis coches, dos de ellos sin mirar a nadie, y multas completas |
+| Ritmo en solitario | Afina trazada y velocidad en tres mangas de dos vueltas: una limpia al límite y dos apartado de su línea, para no trompear cuando el tráfico lo mueva |
+| Duelos | 24 escenas de 12 s con tres coches. Las multas por contacto se rebajan para que se atreva a adelantar |
+| Pelotón | 24 escenas de 14 s con cinco coches y multas completas |
 
-En los duelos y en el pelotón, una de cada cuatro mangas es para **aprender a ser adelantado**: por detrás
-llega un rival más rápido (`lane-driver.js`) que mantiene un carril paralelo, como haría un jugador.
+**En los circuitos largos el ritmo se puntúa por trozos.** En el Nordschleife hay más de mil pesos y la vuelta dura cinco minutos:
+con una sola nota, una curva mejor se perdería entre las demás. Cada punto de la trazada se juzga por lo que se tarda en su trozo
+y en los dos vecinos (`Splits`, en `race-evaluator.js`). Son mangas de una vuelta lanzada en vez de dos.
 
-La red de ritmo evoluciona como la de contrarreloj. La de tráfico usa una estrategia evolutiva
-(`strategy.js`): mantiene un piloto medio y lo mueve hacia el promedio de las variaciones que mejor
-resultado dan. En grupo, ganar una manga tiene mucho de suerte y promediar la cancela.
+**Un piloto de otro circuito sirve de partida:** se aprovecha cómo lleva el coche y cómo convive, y la trazada se aprende de nuevo.
 
-Cada piloto corre varias mangas por generación contra otros de la población, con rivales, parrilla y
-punto de la pista distintos. Al guardar se examina a los 24 mejores en 16 rondas y se quedan ocho, uno
-por coche: por eso no conducen todos igual.
+**Todos los pilotos de una generación corren las mismas escenas,** contra los mismos rivales (el piloto medio de esa
+generación). Así la diferencia de nota es mérito suyo. Las escenas cambian en cada generación. De cada cuatro, una es una salida
+de parrilla, dos arrancan con el grupo lanzado y un rival que no mira a nadie, y otra es para **aprender a ser
+adelantado**: por detrás llega un rival más rápido (`lane-driver.js`) que mantiene un carril paralelo, como haría un jugador.
+
+Las dos capas usan una estrategia evolutiva (`strategy.js`): mantiene un piloto medio y lo mueve hacia el promedio
+de las variaciones que mejor resultado dan. Al guardar, los 24 mejores pasan un examen aparte de 48 escenas y se
+quedan ocho, uno por coche: por eso no conducen todos igual.
+
+También al guardar se calibra la **dificultad** (`rateLevels`, en `crew.js`): se busca con cuánta prudencia ruedan un 4, un
+9 y un 15 % más lentos que al límite. La prudencia resta velocidad en curva y adelanta las frenadas; en recta todos van a fondo.
 
 La recompensa está en `RACE_REWARD` (`src/ai/racing/race-reward.js`) y en el panel de entrenamiento.
 Tres puntos equivalen a un metro. En un toque, la culpa es de quien va detrás, salvo que el de delante se
@@ -329,7 +339,7 @@ sitio, hay una multa extra. Defenderse solo puntúa mientras el carril no sea de
 
 ## Cómo aprenden
 
-Esto vale para las de contrarreloj y para la red de ritmo de las de carrera.
+Esto vale para las de contrarreloj; las de carrera usan otro método (ver arriba).
 
 
 Cada coche lleva una red de 21 entradas, 16 neuronas y 3 salidas (volante, gas, freno) y decide 20
@@ -395,11 +405,11 @@ node tools/train.mjs --resume base-costa-experta --generations 500
 ```
 
 ```bash
-node tools/train.mjs --track ribera --car turismo-rwd --generations 900 --name "Mi parrilla"
+node tools/train.mjs --track ribera --car turismo-rwd --generations 1000 --name "Mi parrilla"
 ```
 
-`--car` admite `f1` (el de por defecto), `turismo-fwd` y `turismo-rwd`. Una IA de otro coche sirve como punto de
-partida con `--resume`.
+`--car` admite `f1` (el de por defecto), `turismo-fwd` y `turismo-rwd`. Una IA de contrarreloj de otro coche sirve como
+punto de partida con `--resume`.
 
 ```bash
 npm test

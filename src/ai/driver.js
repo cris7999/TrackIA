@@ -31,7 +31,7 @@ const squash = (x) => x / (1 + Math.abs(x)); // un trompo no debe saturar la red
  * ir más rápido abriendo la trazada), pero sin ella muchas poblaciones tardan muchísimo más
  * en descubrir que hay que frenar antes de una horquilla.
  */
-function buildPaceNotes(track, { corneringGrip, downforce, topSpeed }) {
+export function buildPaceNotes(track, { corneringGrip, downforce, topSpeed }) {
   const { count, curvature, bank, spacing } = track, { gravity } = WORLD;
   const braking = 0.8 * corneringGrip * gravity; // m/s² de frenada cómoda
   const pace = new Float64Array(count);

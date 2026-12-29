@@ -8,7 +8,7 @@ const BRAKING = 0.33; // parte de sus frenos con la que cuenta para no alcanzar 
  * Piloto sin red que imita a un jugador que adelanta: mantiene su carril, a una distancia fija del eje,
  * y solo frena si tiene a alguien delante en ese mismo carril. No se aparta de nadie. Sirve para
  * enseñar a los demás a dejarse adelantar sin golpes, y para medirlo.
- * @param pace velocidad orientativa en cada punto (ver `Driver`)
+ * @param pace velocidad orientativa en cada punto (ver `buildPaceNotes`)
  * @param push fracción de ese ritmo a la que rueda en las curvas
  */
 export function driveLane(race, me, controls, pace, lane, push) {

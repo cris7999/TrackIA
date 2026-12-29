@@ -5,12 +5,11 @@ import { preferences } from '../storage/store.js';
 import { DT } from '../sim/config.js';
 import { GrandPrix } from '../sim/grand-prix.js';
 import { getTrackDef } from '../sim/tracks.js';
-import { isCompatible, vehicleNameOf } from '../ai/model.js';
+import { vehicleNameOf } from '../ai/model.js';
 import { EvaluatorPool, browserWorker } from '../ai/pool.js';
 import { Crew } from '../ai/racing/crew.js';
-import { RACER_SIZE } from '../ai/racing/race-driver.js';
 import { PHASES } from '../ai/racing/race-evaluator.js';
-import { isRaceCompatible, isRaceModel, modelRacers } from '../ai/racing/race-model.js';
+import { isRaceCompatible, modelRacers } from '../ai/racing/race-model.js';
 import { RACE_REWARD } from '../ai/racing/race-reward.js';
 import { RaceTrainer } from '../ai/racing/race-trainer.js';
 import { ChaseCamera } from '../render/chase-camera.js';
@@ -100,7 +99,7 @@ export class RaceLabMode {
     this.accumulator = 0;
     race.reset();
     race.cars.forEach((_, i) => {
-      if (demo) crew.assign(i, demo.racers, (i % demo.count) * RACER_SIZE, DEMO_CAUTION[i]);
+      if (demo) crew.assign(i, demo.racers, (i % demo.count) * demo.size, DEMO_CAUTION[i]);
       else crew.release(i);
     });
     crew.start();
@@ -140,7 +139,7 @@ export class RaceLabMode {
     this.busy = true;
     try {
       this.pool.resize(this.threads);
-      trainer.populationSize = this.populationSize;
+      trainer.populationSize = this.racePopulation;
       await trainer.runGeneration();
       this.unsaved = true;
       this.stale = true;
@@ -169,7 +168,7 @@ export class RaceLabMode {
 
   #install(model) {
     this.sessions.set(this.app.track.hash, new RaceTrainer({
-      track: this.app.track, pool: this.pool, populationSize: this.populationSize, reward: this.reward, model,
+      track: this.app.track, pool: this.pool, populationSize: this.racePopulation, reward: this.reward, model,
     }));
     this.unsaved = false;
     this.#setRunning(false);
@@ -213,7 +212,7 @@ export class RaceLabMode {
 
   #buildControls() {
     const cores = navigator.hardwareConcurrency || 4;
-    this.#slider('lab-population', 'populationSize', preferences.get('populationSize', 300));
+    this.#slider('lab-population', 'racePopulation', preferences.get('racePopulation', 64));
     this.#slider('lab-threads', 'threads', Math.min(preferences.get('threads', Math.min(Math.max(cores - 2, 1), 8)), cores), cores);
     this.reward = { ...RACE_REWARD, ...preferences.get('raceReward2', {}) };
     segmented($('lab-speed'), SPEEDS, (speed) => { this.speed = speed; })(this.speed);
@@ -298,19 +297,16 @@ export class RaceLabMode {
     }
   }
 
-  /** Primero los pilotos de carrera; las IAs de contrarreloj sirven como punto de partida. */
   #buildLoadList() {
     const { store } = this.app;
-    const racers = store.models.filter(isRaceCompatible), solo = store.models.filter(isCompatible);
-    if (!racers.length && !solo.length) this.#note('No hay ninguna IA guardada todavía.');
+    const racers = store.models.filter(isRaceCompatible);
+    if (!racers.length) this.#note('No hay ninguna IA guardada todavía.');
     const item = (m, detail) => h('li', {},
       h('button', { type: 'button', onclick: () => this.#load(m) },
         h('span', {}, m.name), h('time', {}, m.time ? formatTime(m.time) : '–'), h('small', {}, detail)),
-      isRaceModel(m)
-        ? h('button', { type: 'button', className: 'quiet', title: `Borrar ${m.name}`, onclick: () => this.#delete(m) }, 'Borrar') : null);
+      h('button', { type: 'button', className: 'quiet', title: `Borrar ${m.name}`, onclick: () => this.#delete(m) }, 'Borrar'));
     $('lab-load-list').replaceChildren(
-      ...racers.map((m) => item(m, `Carrera, ${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · gen. ${formatInt(m.generation)}`)),
-      ...solo.map((m) => item(m, `Contrarreloj, ${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · como punto de partida`)));
+      ...racers.map((m) => item(m, `${getTrackDef(m.trackId).name} · ${vehicleNameOf(m)} · gen. ${formatInt(m.generation)}`)));
   }
 
   async #load({ id, name }) {
@@ -319,9 +315,7 @@ export class RaceLabMode {
       const model = await this.app.store.loadModel(id);
       this.#install(model);
       $('lab-load-list').hidden = true;
-      this.#note(isRaceCompatible(model)
-        ? `«${name}» cargada. Pulsa Iniciar para seguir mejorándola.`
-        : `«${name}» ya sabe conducir: afinará el ritmo aquí y luego aprenderá a competir.`);
+      this.#note(`«${name}» cargada. Pulsa Iniciar para seguir mejorándola.`);
     } catch (error) {
       this.#note(`No se pudo cargar: ${error.message}`, true);
     }
@@ -341,7 +335,7 @@ export class RaceLabMode {
   async #challenge() {
     try {
       const racers = modelRacers(await this.#examine('Entrenamiento'));
-      this.app.go('grandprix', { rivals: 5, laps: 3, slot: 5, caution: 0, racers, returnTo: 'racelab' });
+      this.app.go('grandprix', { rivals: 5, laps: this.app.track.def.laps?.[0] ?? 3, slot: 5, caution: 0, spread: racers.levels.at(-1).spread, racers, returnTo: 'racelab' });
     } catch (error) {
       this.#note(`No se pudo preparar la carrera: ${error.message}`, true);
     }

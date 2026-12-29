@@ -5,14 +5,9 @@ import { MAX_CARS } from '../sim/grand-prix.js';
 import { withVehicle } from '../sim/track.js';
 import { vehiclesIn } from '../sim/vehicles.js';
 import { belongsTo } from '../ai/model.js';
-import { soloLap } from '../ai/racing/crew.js';
+import { LEVELS } from '../ai/racing/crew.js';
 import { isRaceCompatible, isRaceModel, modelRacers } from '../ai/racing/race-model.js';
 
-/**
- * Dificultad = prudencia de los rivales: cuanto más fácil, antes frenan y más despacio toman las
- * curvas. Su coche no tiene ventajas ni recortes.
- */
-const LEVELS = [['facil', 'Fácil', 0.22], ['medio', 'Medio', 0.15], ['dificil', 'Difícil', 0.06], ['experto', 'Experto', 0]];
 const LAPS = [1, 3, 5, 10]; // salvo que el circuito diga otra cosa (`laps`): en uno largo se eligen y recuerdan aparte
 /** Con qué coche corren los rivales. Nunca se mezclan categorías: un F1 y un turismo no compiten en nada. */
 const FIELD = [['same', 'Como el tuyo'], ['mixed', 'Mezcla FWD y RWD']];
@@ -25,7 +20,7 @@ export class RaceSetup {
     this.app = app;
     this.choice = { rivals: 5, grid: 'last', laps: 3, longLaps: 1, level: 'medio', field: 'same', model: null, ...preferences.get('grandprix', {}) };
     this.choice.rivals = Math.min(Math.max(this.choice.rivals, 1), MAX_CARS - 1);
-    this.laps = new Map(); // modelo → tiempo por vuelta en cada nivel
+    this.pilots = new Map(); // modelo → {racers, count, levels}, ya leídos
     this.onStart = onStart;
     $('setup-start').onclick = () => this.#start();
   }
@@ -54,7 +49,7 @@ export class RaceSetup {
     pilots.onchange = () => { this.#set('model', pilots.value); this.#showPace(); };
     this.pace = h('p', { className: 'note pace' });
     $('setup-options').replaceChildren(
-      this.#choices('Dificultad', 'level', LEVELS),
+      this.#choices('Dificultad', 'level', LEVELS.map(({ id, label }) => [id, label])),
       this.pace,
       h('label', { className: 'slider' }, 'Rivales ', count, rivals),
       ...(this.#otherTrack() ? [this.#choices('Coches', 'field', FIELD)] : []),
@@ -76,16 +71,17 @@ export class RaceSetup {
     return h('div', { className: 'field' }, h('span', {}, label), buttons);
   }
 
-  /** Cuánto tardan por vuelta en el nivel elegido: se simula al momento, son unos milisegundos. */
+  async #pilots(id) {
+    if (!this.pilots.has(id)) this.pilots.set(id, modelRacers(await this.app.store.loadModel(id)));
+    return this.pilots.get(id);
+  }
+
+  /** Cuánto tardan por vuelta en el nivel elegido. */
   async #showPace() {
-    const { model } = this.choice, { track, store } = this.app;
+    const { model } = this.choice;
     if (!model) return;
     try {
-      if (!this.laps.has(model)) {
-        const { racers } = modelRacers(await store.loadModel(model));
-        this.laps.set(model, new Map(LEVELS.map(([id, , caution]) => [id, soloLap(track, racers, caution)])));
-      }
-      const lap = this.laps.get(model).get(this.choice.level);
+      const { lap } = atLevel(await this.#pilots(model), this.choice.level);
       if (model === this.choice.model) this.pace.textContent = lap ? `Ruedan en ${formatTime(lap)} por vuelta` : '';
     } catch (error) {
       console.warn('No se pudo calcular el ritmo de los rivales', error);
@@ -102,9 +98,9 @@ export class RaceSetup {
     const { choice } = this, button = $('setup-start');
     button.disabled = true;
     try {
-      const { store } = this.app, other = choice.field === 'mixed' ? this.#otherTrack() : null;
-      const racers = modelRacers(await store.loadModel(choice.model));
-      const guests = other && { vehicle: other.vehicle, racers: modelRacers(await store.loadModel(this.models(other)[0].id)) };
+      const other = choice.field === 'mixed' ? this.#otherTrack() : null, racers = await this.#pilots(choice.model);
+      const visitors = other && await this.#pilots(this.models(other)[0].id);
+      const guests = other && { vehicle: other.vehicle, racers: visitors, ...atLevel(visitors, choice.level) };
       this.onStart({ ...raceOptions(choice, racers), ...(this.app.track.def.laps && { laps: choice.longLaps }), guests });
     } catch (error) {
       $('setup-note').textContent = `No se pudo preparar la carrera: ${error.message}`;
@@ -116,6 +112,9 @@ export class RaceSetup {
 
 function raceOptions({ rivals, grid, laps, level }, racers) {
   const slot = { first: 0, middle: Math.floor(rivals / 2), last: rivals, random: -1 }[grid] ?? rivals;
-  const [, , caution] = LEVELS.find(([id]) => id === level) ?? LEVELS[1];
-  return { rivals, laps, slot, caution, racers };
+  const { caution, spread } = atLevel(racers, level);
+  return { rivals, laps, slot, caution, spread, racers };
 }
+
+/** Prudencia y vuelta de estos pilotos en un nivel (ver `rateLevels`). */
+const atLevel = ({ levels }, level) => levels.find(({ id }) => id === level) ?? levels[1];

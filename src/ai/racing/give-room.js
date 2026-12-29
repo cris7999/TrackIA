@@ -84,7 +84,7 @@ function holdLine(race, me, j, controls, pace) {
 /**
  * Corrige los mandos para que `me` no invada el sitio de nadie. Devuelve los m/s de más que llevaba,
  * con signo (positivo = hay que ir más a la izquierda).
- * @param pace velocidad de referencia en cada punto de la pista (ver `Driver`)
+ * @param pace velocidad de referencia en cada punto de la pista (ver `buildPaceNotes`)
  */
 export function giveRoom(race, me, controls, pace) {
   let left = 0, right = 0; // m/s de más hacia cada lado
